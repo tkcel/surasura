@@ -70,3 +70,79 @@ body {
 .animate-marquee {
   animation: marquee 20s linear infinite;
 }
+
+/* デモ用: 録音中の波形 */
+@keyframes demo-wave {
+  0%,
+  100% {
+    transform: scaleY(0.3);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+.demo-wave-bar {
+  animation: demo-wave 0.8s ease-in-out infinite;
+}
+
+/* デモ用: 処理中（左から右へ光が流れる） */
+@keyframes demo-think {
+  0%,
+  100% {
+    opacity: 0.3;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.demo-think-bar {
+  animation: demo-think 0.9s ease-in-out infinite;
+}
+
+/* デモ用: 入力位置のカーソル */
+@keyframes demo-caret {
+  0%,
+  49% {
+    opacity: 1;
+  }
+  50%,
+  100% {
+    opacity: 0;
+  }
+}
+
+.demo-caret {
+  display: inline-block;
+  width: 2px;
+  height: 1.1em;
+  margin-left: 1px;
+  vertical-align: text-bottom;
+  background: currentColor;
+  animation: demo-caret 1s step-end infinite;
+}
+
+/* デモ用: タブの進み具合 */
+@keyframes demo-progress {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  .demo-wave-bar,
+  .demo-think-bar,
+  .demo-caret,
+  .animate-marquee,
+  .animate-fade-in-up {
+    animation: none;
+  }
+}

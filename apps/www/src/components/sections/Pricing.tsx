@@ -1,93 +1,80 @@
-import { Check, Key, Zap } from "lucide-react";
+import { Code2, KeyRound, MicOff, Wallet } from "lucide-react";
+import { FadeInUp, StaggerContainer } from "../motion";
 
-const benefits = [
-  "月額サブスクなし",
-  "使わない月は0円",
-  "料金は自分で管理",
-  "いつでも辞められる",
+const cards = [
+  {
+    icon: Wallet,
+    title: "月額料金なし",
+    description:
+      "アプリは無料。AI の利用料は、使った分だけ OpenAI に直接支払います。使わない月は 0 円です。",
+  },
+  {
+    icon: KeyRound,
+    title: "サーバーを通さない",
+    description:
+      "surasura にはサーバーがありません。あなたの API キーで、お使いの端末から OpenAI と直接通信します。",
+  },
+  {
+    icon: MicOff,
+    title: "音声を保存しない",
+    description: "録音した音声はファイルに残しません。履歴に残るのは、入力したテキストだけです。",
+  },
+  {
+    icon: Code2,
+    title: "ソースコードを公開",
+    description: "アプリが何をしているかは、GitHub でいつでも確かめられます。",
+  },
 ];
 
 export function Pricing() {
   return (
-    <section id="pricing" className="py-24 md:py-32 bg-nm-surface">
-      <div className="max-w-4xl mx-auto px-4 sm:px-6">
-        <div className="text-center mb-14">
-          <div className="inline-flex items-center gap-2 px-4 py-2 bg-nm-surface shadow-nm-raised-sm text-accent-600 rounded-full text-sm font-semibold mb-6">
-            <Zap size={16} />
-            コスパ最強
-          </div>
-          <h2 className="text-3xl md:text-4xl font-bold text-gray-900 mb-4 tracking-tight">
-            月額料金なし
+    <section id="pricing" className="scroll-mt-16 bg-nm-surface py-20 md:py-24">
+      <div className="mx-auto max-w-5xl px-4 sm:px-6">
+        <div className="mb-14 text-center">
+          <p className="mb-3 text-sm font-semibold tracking-wide text-accent-600">料金とプライバシー</p>
+          <h2 className="mb-4 text-3xl font-bold tracking-tight text-gray-900 md:text-4xl">
+            自分の API キーで、
+            <br className="sm:hidden" />
+            直接つながる。
           </h2>
-          <p className="text-gray-500 max-w-xl mx-auto text-lg">
-            アプリは無料。お好きなAIプロバイダーのAPIキーを使うから、使った分だけ。
+          <p className="mx-auto max-w-xl text-gray-500 sm:text-lg">
+            OpenAI の API キーを設定するだけ。間に入るサービスはありません。
           </p>
         </div>
 
-        <div className="bg-nm-surface rounded-3xl p-8 md:p-12 shadow-nm-raised-lg">
-          <div className="flex flex-col md:flex-row gap-12">
-            {/* 左側：APIキーの説明 */}
-            <div className="flex-1">
-              <div className="flex items-center gap-4 mb-6">
-                <div className="w-14 h-14 bg-nm-surface shadow-nm-raised-md rounded-2xl flex items-center justify-center">
-                  <Key size={26} className="text-primary-600" />
+        <StaggerContainer className="grid gap-6 sm:grid-cols-2">
+          {cards.map((card) => (
+            <FadeInUp key={card.title} className="h-full">
+              <div className="flex h-full gap-5 rounded-2xl bg-nm-surface p-7 shadow-nm-raised-md">
+                <div className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-nm-surface shadow-nm-raised-sm">
+                  <card.icon size={22} className="text-accent-500" />
                 </div>
-                <h3 className="text-xl font-bold text-gray-900">
-                  自分のAPIキーを使用
-                </h3>
+                <div>
+                  <h3 className="mb-1.5 text-lg font-bold text-gray-900">{card.title}</h3>
+                  <p className="text-sm leading-relaxed text-gray-500">{card.description}</p>
+                </div>
               </div>
-              <p className="text-gray-600 leading-relaxed text-[15px] mb-4">
-                surasuraにはサーバーがありません。あなたのAPIキーで直接AIプロバイダーと通信するため、
-                <span className="font-semibold text-gray-900">
-                  中間マージンもデータの第三者保存もありません。
-                </span>
-              </p>
-              <p className="text-sm text-gray-500">
-                対応: OpenAI
-              </p>
-            </div>
+            </FadeInUp>
+          ))}
+        </StaggerContainer>
 
-            {/* 右側：メリット一覧 */}
-            <div className="flex-1">
-              <ul className="space-y-4">
-                {benefits.map((benefit, index) => (
-                  <li key={index} className="flex items-center gap-4">
-                    <div className="w-7 h-7 bg-nm-surface shadow-nm-raised-sm rounded-full flex items-center justify-center">
-                      <Check size={16} className="text-accent-500" strokeWidth={3} />
-                    </div>
-                    <span className="text-gray-700 font-medium">{benefit}</span>
-                  </li>
-                ))}
-              </ul>
+        <div className="mt-8 rounded-2xl bg-nm-surface px-6 py-5 shadow-nm-inset-sm">
+          <dl className="grid gap-4 text-sm sm:grid-cols-2">
+            <div>
+              <dt className="mb-1 text-xs font-semibold text-gray-400">文字起こしのモデル</dt>
+              <dd className="font-medium text-gray-700">GPT Transcribe</dd>
             </div>
-          </div>
-
-          {/* 料金目安 */}
-          <div className="mt-10 pt-8 border-t border-nm-shadow/20">
-            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-6">
-              <div>
-                <p className="text-sm text-gray-400 mb-1 font-medium">料金の目安（OpenAI利用時）</p>
-                <p className="text-gray-900 text-lg">
-                  毎日30分使っても{" "}
-                  <span className="text-primary-600 font-bold text-xl">月額 約$3程度</span>
-                </p>
-              </div>
-              <a
-                href="#download"
-                className="inline-flex items-center justify-center gap-2 px-8 py-4 bg-primary-600 text-white font-semibold rounded-2xl hover:bg-primary-700 active:bg-primary-800 transition-all duration-200 shadow-lg hover:shadow-xl"
-              >
-                無料で始める
-              </a>
+            <div>
+              <dt className="mb-1 text-xs font-semibold text-gray-400">整形・回答のモデル</dt>
+              <dd className="font-medium text-gray-700">GPT-6 Luna / GPT-6.1 Terra</dd>
             </div>
-          </div>
-
-          {/* ライセンス注意事項 */}
-          <div className="mt-6 pt-6 border-t border-nm-shadow/20">
-            <p className="text-xs text-gray-400 leading-relaxed">
-              ※ 本ソフトウェアは個人・教育・研究・非営利目的でのみ無料でご利用いただけます。商用利用をご希望の場合は別途ライセンスが必要です。
-            </p>
-          </div>
+          </dl>
         </div>
+
+        <p className="mt-6 text-xs leading-relaxed text-gray-400">
+          ※
+          本ソフトウェアは個人・教育・研究・非営利目的でのみ無料でご利用いただけます。商用利用をご希望の場合は別途ライセンスが必要です。
+        </p>
       </div>
     </section>
   );
