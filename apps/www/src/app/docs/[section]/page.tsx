@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { docsSections, type DocsSectionId } from "../../../content/docs/config";
 import { GettingStarted } from "../../../content/docs/GettingStarted";
+import { SuperMode } from "../../../content/docs/SuperMode";
 import { Presets } from "../../../content/docs/Presets";
 import { Dictionary } from "../../../content/docs/Dictionary";
 import { History } from "../../../content/docs/History";
@@ -16,6 +17,11 @@ const sectionMeta: Record<DocsSectionId, { title: string; description: string }>
   "getting-started": {
     title: "はじめに",
     description: "surasuraの基本的な使い方と初期設定について解説します。",
+  },
+  "super-mode": {
+    title: "スーパーモード",
+    description:
+      "文章を選んで話すと書き換え、質問すると答える。スーパーモードの使い方を解説します。",
   },
   presets: {
     title: "プリセット",
@@ -90,6 +96,7 @@ export async function generateMetadata({
 
 const sectionComponents: Record<DocsSectionId, React.ComponentType> = {
   "getting-started": GettingStarted,
+  "super-mode": SuperMode,
   presets: Presets,
   dictionary: Dictionary,
   history: History,

@@ -1,6 +1,7 @@
 import {
   BookOpen,
   Sparkles,
+  Wand2,
   Book,
   History,
   Settings,
@@ -14,6 +15,11 @@ export const docsSections = [
     id: "getting-started",
     title: "はじめに",
     icon: BookOpen,
+  },
+  {
+    id: "super-mode",
+    title: "スーパーモード",
+    icon: Wand2,
   },
   {
     id: "presets",

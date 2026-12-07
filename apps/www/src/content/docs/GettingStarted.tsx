@@ -150,6 +150,7 @@ export function GettingStarted() {
       <DocsP>
         <Kbd>Cmd + Fn</Kbd>（macOS）または <Kbd>Ctrl + Win + Shift</Kbd>（Windows）では、スーパーモードを使えます。
         文章を選んで「短くして」「敬語にして」と話すとその場で書き換え、質問すると答えをカードで表示します。
+        詳しくは<DocsLink to="/docs/super-mode">スーパーモード</DocsLink>をご覧ください。
       </DocsP>
 
       <DocsH2>クイックスタート</DocsH2>
@@ -159,7 +160,7 @@ export function GettingStarted() {
           上記の手順でOpenAI APIキーを設定
         </Step>
         <Step number={2} title="ショートカットを覚える">
-          <Kbd>Fn</Kbd>（macOS）/ <Kbd>Ctrl + Win</Kbd>（Windows）を押しながら話す
+          <Kbd>Fn</Kbd>（macOS）/ <Kbd>Ctrl + Win + Space</Kbd>（Windows）を1回押して話し、もう一度押して終了
         </Step>
         <Step number={3} title="好みのプリセットを選ぶ">
           標準、文字起こし、即時回答から選択
@@ -173,6 +174,7 @@ export function GettingStarted() {
 
       <RelatedPages
         links={[
+          { to: "/docs/super-mode", title: "スーパーモード", description: "話しかけて書き換え・質問・調べもの" },
           { to: "/docs/presets", title: "プリセット", description: "整形スタイルのカスタマイズ" },
           { to: "/docs/dictionary", title: "辞書機能", description: "固有名詞や専門用語の認識精度向上" },
         ]}
