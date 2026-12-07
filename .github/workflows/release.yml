@@ -68,13 +68,6 @@ jobs:
           node-version: "24.1.0"
           cache: "pnpm"
 
-      - name: Install Vulkan SDK
-        if: matrix.os == 'windows'
-        uses: humbletim/install-vulkan-sdk@v1.2
-        with:
-          version: 1.3.290.0
-          cache: true
-
       - name: Log Node.js architecture and platform
         run: |
           echo "=== Node.js Process Information ==="
