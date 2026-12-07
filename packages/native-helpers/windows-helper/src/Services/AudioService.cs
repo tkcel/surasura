@@ -105,7 +105,8 @@ namespace WindowsHelper.Services
                 using var audioFile = new Mp3FileReader(memoryStream);
 
                 waveOut = new WaveOutEvent();
-                waveOut.Volume = 0.5f;
+                // 効果音は控えめに鳴らす
+                waveOut.Volume = 0.15f;
                 waveOut.Init(audioFile);
 
                 // Set up completion handler

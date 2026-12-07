@@ -7,11 +7,13 @@ import type { RecordingMode } from "@/main/managers/recording-manager";
 export interface RecordingStatus {
   state: RecordingState;
   mode: RecordingMode;
+  presetName?: string;
 }
 
 export interface UseRecordingOutput {
   recordingStatus: RecordingStatus;
   voiceDetected: boolean;
+  captureState: ReturnType<typeof useAudioCapture>["captureState"];
   startRecording: () => Promise<void>;
   stopRecording: () => Promise<void>;
   cancelRecording: () => Promise<void>;
@@ -66,7 +68,7 @@ export const useRecording = (): UseRecordingOutput => {
   // Manage audio capture when recording is active
   const isActive = recordingStatus.state === "recording";
 
-  const { voiceDetected } = useAudioCapture({
+  const { voiceDetected, captureState } = useAudioCapture({
     onAudioChunk: handleAudioChunk,
     enabled: isActive,
   });
@@ -96,6 +98,7 @@ export const useRecording = (): UseRecordingOutput => {
   return {
     recordingStatus,
     voiceDetected,
+    captureState,
     startRecording,
     stopRecording,
     cancelRecording,

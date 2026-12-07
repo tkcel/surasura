@@ -30,9 +30,9 @@ namespace WindowsHelper.Services
             return null;
         }
 
-        public Context? GetAccessibilityContext(bool editableOnly)
+        public Context? GetAccessibilityContext(bool editableOnly, bool applicationOnly = false)
         {
-            return AccessibilityContextService.GetAccessibilityContext(editableOnly);
+            return AccessibilityContextService.GetAccessibilityContext(editableOnly, applicationOnly);
         }
 
         public bool PasteText(string text, out string? errorMessage)

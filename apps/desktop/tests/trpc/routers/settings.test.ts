@@ -205,11 +205,11 @@ describe("Settings ルーター", () => {
       expect(activePreset!.id).toBe(preset.id);
     });
 
-    it("アクティブプリセットをnullに設定できる", async () => {
+    it("指定を解除したときの有効なプリセットは標準", async () => {
       await trpcCaller.settings.setActivePreset({ presetId: null });
       const activePreset = await trpcCaller.settings.getActivePreset();
 
-      expect(activePreset).toBeNull();
+      expect(activePreset?.name).toBe("標準");
     });
   });
 

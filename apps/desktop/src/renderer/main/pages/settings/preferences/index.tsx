@@ -80,7 +80,6 @@ export default function PreferencesSettingsPage() {
   // Advanced settings queries
   const dataPathQuery = api.settings.getDataPath.useQuery();
   const logFilePathQuery = api.settings.getLogFilePath.useQuery();
-  const audioFolderPathQuery = api.settings.getAudioFolderPath.useQuery();
 
   const resetAppMutation = api.settings.resetApp.useMutation({
     onMutate: () => {
@@ -155,6 +154,12 @@ export default function PreferencesSettingsPage() {
     });
   };
 
+  const handleMuteWhileRecordingChange = (checked: boolean) => {
+    updatePreferencesMutation.mutate({
+      muteWhileRecording: checked,
+    });
+  };
+
   const handleAutoPasteEnabledChange = (checked: boolean) => {
     updatePreferencesMutation.mutate({
       autoPasteEnabled: checked,
@@ -173,14 +178,9 @@ export default function PreferencesSettingsPage() {
     }
   };
 
-  const handleOpenAudioFolder = () => {
-    if (audioFolderPathQuery.data) {
-      openFolderMutation.mutate({ path: audioFolderPathQuery.data });
-    }
-  };
-
   const launchAtLogin = preferencesQuery.data?.launchAtLogin ?? true;
   const soundEnabled = preferencesQuery.data?.soundEnabled ?? true;
+  const muteWhileRecording = preferencesQuery.data?.muteWhileRecording ?? true;
   const autoPasteEnabled = preferencesQuery.data?.autoPasteEnabled ?? true;
 
   // Permission status
@@ -336,6 +336,25 @@ export default function PreferencesSettingsPage() {
 
             <Separator />
 
+            {/* 録音中にほかの音を消す */}
+            <div className="flex items-center justify-between">
+              <div className="space-y-1">
+                <Label className="text-base font-medium text-foreground">
+                  録音中はほかの音を消す
+                </Label>
+                <p className="text-xs text-muted-foreground">
+                  話している間、音楽・動画・ミーティングの相手の声など、ほかのアプリの音を一時的に消します。オフにすると音は消えませんが、スピーカーから出た音がマイクに入り、文字起こしに混ざることがあります
+                </p>
+              </div>
+              <Switch
+                checked={muteWhileRecording}
+                onCheckedChange={handleMuteWhileRecordingChange}
+                disabled={updatePreferencesMutation.isPending}
+              />
+            </div>
+
+            <Separator />
+
             {/* Auto Paste Section */}
             <div className="flex items-center justify-between">
               <div className="space-y-1">
@@ -391,27 +410,6 @@ export default function PreferencesSettingsPage() {
                   size="icon"
                   onClick={handleOpenDataFolder}
                   disabled={!dataPathQuery.data}
-                  title="フォルダを開く"
-                >
-                  <FolderOpen className="h-4 w-4" />
-                </Button>
-              </div>
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="audio-location">オーディオの保存場所</Label>
-              <div className="flex gap-2">
-                <Input
-                  id="audio-location"
-                  value={audioFolderPathQuery.data || "読み込み中..."}
-                  disabled
-                  className="cursor-default flex-1"
-                />
-                <Button
-                  variant="outline"
-                  size="icon"
-                  onClick={handleOpenAudioFolder}
-                  disabled={!audioFolderPathQuery.data}
                   title="フォルダを開く"
                 >
                   <FolderOpen className="h-4 w-4" />
@@ -535,7 +533,6 @@ export default function PreferencesSettingsPage() {
                           <li>すべての文字起こし履歴</li>
                           <li>辞書データ</li>
                           <li>すべての設定</li>
-                          <li>録音した音声ファイル</li>
                           <li>ログファイル</li>
                         </ul>
                         <br />

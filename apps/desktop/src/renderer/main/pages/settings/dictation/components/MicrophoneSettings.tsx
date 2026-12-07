@@ -18,6 +18,11 @@ export function MicrophoneSettings() {
     api.settings.setPreferredMicrophone.useMutation();
   const { devices: audioDevices } = useAudioDevices();
 
+  // メニューバーからマイクを変えたときも、この画面の表示を合わせる
+  api.settings.recordingSettingsUpdates.useSubscription(undefined, {
+    onData: () => void refetchSettings(),
+  });
+
   const currentMicrophoneName = settings?.recording?.preferredMicrophoneName;
 
   const handleMicrophoneChange = async (deviceName: string) => {

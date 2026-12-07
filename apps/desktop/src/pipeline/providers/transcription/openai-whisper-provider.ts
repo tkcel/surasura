@@ -5,9 +5,21 @@ import {
 } from "../../core/pipeline-types";
 import { logger } from "../../../main/logger";
 import { SettingsService } from "../../../services/settings-service";
+import { getContextTerms } from "../../../services/app-target";
 import OpenAI from "openai";
+import { notifyOpenAI } from "../../../services/openai-error";
+
+// スーパーモードでよく使う頼みごと。認識のヒントとして渡す
+const SUPER_MODE_HINT =
+  "要約して、翻訳して、英語にして、敬語にして、丁寧にして、短くして、箇条書きにして、校正して、言い換えて、要点を教えて、どういう意味ですか。";
+
+// gpt-transcribe を使えない API キーのときに使うモデル
+const FALLBACK_SPEECH_MODEL = "gpt-4o-transcribe";
 
 export class OpenAIWhisperProvider implements TranscriptionProvider {
+  // gpt-transcribe が使えないとわかった API キー（キーを入れ直したら、もう一度新しいモデルを試す）
+  private static unavailableForKey: string | null = null;
+
   readonly name = "openai-whisper";
 
   // Frame aggregation state
@@ -112,29 +124,56 @@ export class OpenAIWhisperProvider implements TranscriptionProvider {
       // Convert Float32Array to WAV format
       const wavBuffer = this.float32ToWav(aggregatedAudio);
 
-      // Create OpenAI client
-      const openai = new OpenAI({
-        apiKey: openaiConfig.apiKey,
-      });
-
-      // Create File object from WAV buffer
-      const audioFile = new File([wavBuffer], "audio.wav", {
-        type: "audio/wav",
-      });
-
       // Get speech model from preset override, or use default
-      const speechModel = context.speechModelOverride || "gpt-4o-transcribe";
+      const requestedModel = context.speechModelOverride || "gpt-transcribe";
+      // API キーのプロジェクトで gpt-transcribe が使えないとわかったら、以前のモデルで続ける
+      const speechModel =
+        requestedModel === "gpt-transcribe" &&
+        OpenAIWhisperProvider.unavailableForKey === openaiConfig.apiKey
+          ? FALLBACK_SPEECH_MODEL
+          : requestedModel;
+      const language = context.language !== "auto" ? context.language : undefined;
+      const prompt = this.generateRecognitionPrompt(context);
 
-      // Call OpenAI Whisper API
-      const response = await openai.audio.transcriptions.create({
-        file: audioFile,
-        model: speechModel,
-        language: context.language !== "auto" ? context.language : undefined,
-        prompt: this.generateRecognitionPrompt(
-          context.vocabulary,
-          context.aggregatedTranscription,
-        ),
-      });
+      const viaSdk = async (model: string) => {
+        const openai = new OpenAI({ apiKey: openaiConfig.apiKey });
+        const audioFile = new File([wavBuffer], "audio.wav", { type: "audio/wav" });
+        return openai.audio.transcriptions.create({ file: audioFile, model, language, prompt });
+      };
+
+      let response: { text?: string };
+      if (speechModel === "gpt-transcribe") {
+        // gpt-transcribe は language の代わりに languages[] を受け取る（社員版のサーバーと同じ呼び方）
+        const form = new FormData();
+        form.set("model", speechModel);
+        if (prompt) form.set("prompt", prompt.slice(0, 1024));
+        if (language) form.append("languages[]", language);
+        form.set("file", new Blob([wavBuffer], { type: "audio/wav" }), "speech.wav");
+        const res = await fetch("https://api.openai.com/v1/audio/transcriptions", {
+          method: "POST",
+          headers: { Authorization: "Bearer " + openaiConfig.apiKey },
+          body: form,
+          signal: AbortSignal.timeout(120000),
+        });
+        if (res.ok) {
+          response = (await res.json()) as { text?: string };
+        } else {
+          const body = (await res.json().catch(() => null)) as {
+            error?: { code?: string; type?: string };
+          } | null;
+          const code = body?.error?.code ?? body?.error?.type ?? "";
+          if (code !== "model_not_found") throw new Error(`${res.status} ${code}`.trim());
+          // このキーでは新しいモデルを使えない。以前のモデルでやり直し、以後もそちらを使う
+          logger.transcription.warn("gpt-transcribe is not available for this API key, falling back", {
+            fallback: FALLBACK_SPEECH_MODEL,
+          });
+          OpenAIWhisperProvider.unavailableForKey = openaiConfig.apiKey;
+          notifyOpenAI("api_model_fallback");
+          response = await viaSdk(FALLBACK_SPEECH_MODEL);
+        }
+      } else {
+        response = await viaSdk(speechModel);
+      }
 
       const text = response.text || "";
 
@@ -273,22 +312,22 @@ export class OpenAIWhisperProvider implements TranscriptionProvider {
    * 音声認識プロンプトを生成
    * 辞書の単語と前回までの認識結果を含めることで認識精度を向上させる
    */
-  private generateRecognitionPrompt(
-    vocabulary?: string[],
-    aggregatedTranscription?: string,
-  ): string {
-    const promptParts: string[] = [];
-
-    if (vocabulary && vocabulary.length > 0) {
-      promptParts.push(vocabulary.join(", "));
-    }
-
-    if (aggregatedTranscription) {
-      promptParts.push(aggregatedTranscription);
-    }
-
-    const prompt = promptParts.join(" ");
-    logger.transcription.debug(`Generated recognition prompt: "${prompt}"`);
+  private generateRecognitionPrompt(context: TranscribeContext): string {
+    // 画面上の固有名詞らしい語（入力欄の前後の文章とウィンドウ名から拾う）。
+    // ヒント全体が 1024 字に収まるよう、辞書の分を詰める
+    const terms = getContextTerms(context.accessibilityContext?.context).join(", ");
+    const prompt = [
+      // スーパーモードの短い頼みごとは、音の似た語に聞き間違えられやすい（「要約して」→「予約して」）
+      context.superMode && SUPER_MODE_HINT,
+      context.vocabulary
+        ?.join(", ")
+        .slice(0, 700 - terms.length - (context.superMode ? SUPER_MODE_HINT.length : 0)),
+      terms,
+      context.aggregatedTranscription?.slice(-300),
+    ]
+      .filter(Boolean)
+      .join(" ");
+    logger.transcription.debug(`Generated recognition prompt length: ${prompt.length}`);
 
     return prompt;
   }

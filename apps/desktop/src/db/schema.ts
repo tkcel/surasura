@@ -68,11 +68,11 @@ export interface AppSettingsData {
       id: string;
       name: string; // 最大20文字
       type?: "formatting" | "answering"; // プリセットのタイプ（整形 or 回答）
-      modelId: "gpt-5-nano" | "gpt-5-mini" | "gpt-5" | "gpt-4.1-nano" | "gpt-4o-mini" | "gpt-4.1-mini" | "gpt-4.1" | "gpt-4o";
+      modelId: "gpt-6-luna" | "gpt-6.1-terra" | "gpt-5-nano" | "gpt-5-mini" | "gpt-5" | "gpt-4.1-nano" | "gpt-4o-mini" | "gpt-4.1-mini" | "gpt-4.1" | "gpt-4o";
       instructions: string; // 最大1000文字
       isDefault: boolean;
       color: "yellow" | "blue" | "green" | "red" | "purple" | "orange"; // プリセットの色
-      speechModelId?: "gpt-4o-mini-transcribe" | "whisper-1" | "gpt-4o-transcribe"; // 文字起こしモデル
+      speechModelId?: "gpt-transcribe" | "gpt-4o-mini-transcribe" | "whisper-1" | "gpt-4o-transcribe"; // 文字起こしモデル
       formattingEnabled?: boolean; // フォーマット実行するか（未設定時はtrue）
       createdAt: string; // ISO 8601
       updatedAt: string;
@@ -101,6 +101,7 @@ export interface AppSettingsData {
     pushToTalk?: string[];
     toggleRecording?: string[];
     pasteLastTranscription?: string[];
+    selectionEdit?: string[];
     cancelRecording?: string[];
     selectPreset1?: string[];
     selectPreset2?: string[];
@@ -114,6 +115,7 @@ export interface AppSettingsData {
     pushToTalk?: boolean;
     toggleRecording?: boolean;
     pasteLastTranscription?: boolean;
+    selectionEdit?: boolean;
     cancelRecording?: boolean;
     selectPreset1?: boolean;
     selectPreset2?: boolean;
@@ -128,6 +130,7 @@ export interface AppSettingsData {
     };
     defaultSpeechModel?: string; // Model ID for default speech model (Whisper)
     defaultLanguageModel?: string; // Model ID for default language model
+    superModeModel?: string; // スーパーモードで使うモデル（未設定なら既定）
   };
 
   dictation?: {
@@ -137,6 +140,7 @@ export interface AppSettingsData {
     launchAtLogin?: boolean;
     minimizeToTray?: boolean;
     soundEnabled?: boolean;
+    muteWhileRecording?: boolean;
     autoPasteEnabled?: boolean;
   };
   telemetry?: {

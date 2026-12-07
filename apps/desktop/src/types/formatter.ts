@@ -20,6 +20,8 @@ export type PresetTypeId = (typeof PRESET_TYPES)[number]["id"];
 
 // サポートされるモデルID
 export type FormatterModelId =
+  | "gpt-6-luna"
+  | "gpt-6.1-terra"
   | "gpt-5-nano"
   | "gpt-5-mini"
   | "gpt-5"
@@ -31,6 +33,7 @@ export type FormatterModelId =
 
 // サポートされる文字起こしモデルID
 export type SpeechModelId =
+  | "gpt-transcribe"
   | "gpt-4o-mini-transcribe"
   | "whisper-1"
   | "gpt-4o-transcribe";

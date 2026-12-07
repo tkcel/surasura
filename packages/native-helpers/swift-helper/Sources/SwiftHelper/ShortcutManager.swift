@@ -16,6 +16,7 @@ struct ModifierState {
 class ShortcutManager {
     static let shared = ShortcutManager()
 
+    private var selectionEditKeys = Set<String>()
     private var pushToTalkKeys: [String] = []
     private var toggleRecordingKeys: [String] = []
     private var pasteLastTranscriptionKeys: [String] = []
@@ -35,6 +36,7 @@ class ShortcutManager {
     // matching in shouldConsumeKey().
     // ============================================================================
     private var fnKeyDown: Bool = false
+    private var consumedGlobeDown = false
 
     // ============================================================================
     // Non-Modifier Key State Tracking
@@ -69,13 +71,20 @@ class ShortcutManager {
 
     /// Update the configured shortcuts
     /// Called from IOBridge when setShortcuts RPC is received
-    func setShortcuts(pushToTalk: [String], toggleRecording: [String], pasteLastTranscription: [String]) {
+    func setShortcuts(selectionEdit: [String] = [], pushToTalk: [String], toggleRecording: [String], pasteLastTranscription: [String]) {
         lock.lock()
         defer { lock.unlock() }
+        self.selectionEditKeys = Set(selectionEdit)
         self.pushToTalkKeys = pushToTalk
         self.toggleRecordingKeys = toggleRecording
         self.pasteLastTranscriptionKeys = pasteLastTranscription
         logToStderr("[ShortcutManager] Shortcuts updated - PTT: \(pushToTalk), Toggle: \(toggleRecording), Paste: \(pasteLastTranscription)")
+    }
+
+    var hasGlobeTapBinding: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return toggleRecordingKeys == ["Fn"] || selectionEditKeys == ["Fn"]
     }
 
     /// Update the tracked Fn key state
@@ -85,6 +94,23 @@ class ShortcutManager {
         lock.lock()
         defer { lock.unlock() }
         fnKeyDown = isDown
+    }
+
+    /// Keep the down/up pair balanced even if bindings change while Fn is held.
+    func consumeGlobeTransition(isDown: Bool, flags: CGEventFlags) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        if !isDown {
+            let consumed = consumedGlobeDown
+            consumedGlobeDown = false
+            return consumed
+        }
+        let otherModifiers: CGEventFlags = [.maskCommand, .maskControl, .maskAlternate, .maskShift]
+        consumedGlobeDown = consumedGlobeDown || (
+            pressedRegularKeys.isEmpty && flags.intersection(otherModifiers).isEmpty &&
+            (toggleRecordingKeys == ["Fn"] || selectionEditKeys == ["Fn"])
+        )
+        return consumedGlobeDown
     }
 
     /// Add a regular (non-modifier) key to the tracked set
@@ -154,7 +180,7 @@ class ShortcutManager {
         defer { lock.unlock() }
 
         // Early exit if no shortcuts configured
-        if pushToTalkKeys.isEmpty && toggleRecordingKeys.isEmpty && pasteLastTranscriptionKeys.isEmpty {
+        if selectionEditKeys.isEmpty && pushToTalkKeys.isEmpty && toggleRecordingKeys.isEmpty && pasteLastTranscriptionKeys.isEmpty {
             return false
         }
 
@@ -195,6 +221,6 @@ class ShortcutManager {
         let pasteKeys = Set(pasteLastTranscriptionKeys)
         let pasteMatch = !pasteKeys.isEmpty && pasteKeys == activeKeys
 
-        return pttMatch || toggleMatch || pasteMatch
+        return pttMatch || toggleMatch || pasteMatch || selectionEditKeys == activeKeys
     }
 }

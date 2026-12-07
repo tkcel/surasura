@@ -24,6 +24,41 @@ describe("TranscriptionServiceの純粋メソッド", () => {
     service = createMinimalService();
   });
 
+  describe("isDictionaryEcho（認識のヒントがそのまま返ってきた出力を捨てる）", () => {
+    const echo = (text: string, before: string, vocabulary: string[] = []) =>
+      (service as any).isDictionaryEcho(text, {
+        context: {
+          sharedData: {
+            vocabulary,
+            accessibilityContext: {
+              context: {
+                application: { name: "Slack", bundleIdentifier: "" },
+                windowInfo: { title: "" },
+                focusedElement: { isSecure: false },
+                textSelection: { isEditable: true, isSecure: false, isPlaceholder: false, preSelectionText: before, postSelectionText: "" },
+              },
+            },
+          },
+        },
+      });
+    const before = "根本さん、Surasura と Kubernetes の件です。";
+
+    it("画面上の語が2つ以上並んだだけの出力は捨てる", () => {
+      expect(echo("Kubernetes, Surasura, 根本", before)).toBe(true);
+      expect(echo("Surasura Kubernetes", before)).toBe(true);
+    });
+    it("画面上の語を1つだけ話した出力は残す", () => {
+      expect(echo("Surasura", before)).toBe(false);
+    });
+    it("画面上の語を含むふつうの発話は残す", () => {
+      expect(echo("Surasura と Kubernetes の導入は来週です", before)).toBe(false);
+    });
+    it("辞書の語だけの出力は、これまでどおり捨てる", () => {
+      expect(echo("イロダス", "", ["イロダス"])).toBe(true);
+      expect(echo("イロダス Surasura Kubernetes", before, ["イロダス"])).toBe(true);
+    });
+  });
+
   describe("preFormatLocalTranscription", () => {
     const preFormat = (transcription: string, preSelectionText: string | null | undefined) =>
       // eslint-disable-next-line @typescript-eslint/no-explicit-any

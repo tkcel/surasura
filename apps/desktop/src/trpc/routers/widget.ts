@@ -34,6 +34,24 @@ export const widgetRouter = createRouter({
       }
     }),
 
+  // マウスカーソルの形を変える（スーパーモードのカードの上で、つかめる・引ける・押せる場所を示す）。
+  // ウィジェットは前面のアプリのウィンドウではなく、CSS の cursor が効かないので、補助プログラムに頼む。Mac のみ
+  setCursor: procedure
+    .input(
+      z.object({
+        cursor: z.enum(["arrow", "pointer", "grab", "grabbing", "ns-resize", "ew-resize", "nwse-resize", "nesw-resize"]),
+      }),
+    )
+    .mutation(async ({ ctx, input }) => {
+      if (process.platform !== "darwin") return false;
+      try {
+        await ctx.serviceManager.getService("nativeBridge").call("setCursor", input);
+        return true;
+      } catch {
+        return false;
+      }
+    }),
+
   // Navigate to a route in the main window (show and focus it first)
   navigateMainWindow: procedure
     .input(

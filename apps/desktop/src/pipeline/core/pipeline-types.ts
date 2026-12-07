@@ -17,6 +17,8 @@ export interface TranscribeContext {
   aggregatedTranscription?: string;
   language?: string;
   formattingEnabled?: boolean;
+  /** スーパーモードの録音。短い頼みごと（「要約して」など）を聞き取りやすくする語を、認識のヒントに足す */
+  superMode?: boolean;
   speechModelOverride?: string; // プリセット単位の文字起こしモデル指定
 }
 
@@ -77,6 +79,13 @@ export interface StreamingPipelineContext extends PipelineContext {
 
 // Session data for streaming transcription
 export interface StreamingSession {
+  superMode?: boolean;
+  /** 録音を始めたときのプリセット。録音の途中で切り替えても、この録音には始めたときのものを使う */
+  preset?: FormatPreset | null;
+  /** 途中の音声区間の認識に失敗したときのエラー（最後まで処理したあとで利用者に知らせる） */
+  chunkError?: unknown;
+  /** 録音を始めたときのクリップボード（即時回答の {{clipboard}} 用） */
+  clipboardText?: string;
   context: StreamingPipelineContext;
   transcriptionResults: string[]; // Accumulate all transcription chunks
   firstChunkReceivedAt?: number; // When first audio chunk arrived at transcription service

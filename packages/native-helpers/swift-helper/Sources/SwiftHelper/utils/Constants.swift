@@ -68,12 +68,27 @@ let WEB_AREA_ANCESTOR_SEARCH_DEPTH = 15
 let EXTRACTION_TIMEOUT_MS: Double = 600.0
 
 /// Delay before restoring pasteboard after paste (seconds)
-let PASTE_RESTORE_DELAY_SECONDS: Double = 0.2
+// 相手のアプリが貼り付けを処理する前に戻すと、元のクリップボードの内容が貼られてしまう。
+// 重いとき（会議アプリの使用中など）は 0.2 秒では足りないことがあったので、余裕を持たせる
+let PASTE_RESTORE_DELAY_SECONDS: Double = 0.8
+// 遠隔操作アプリ・仮想マシン向け: クリップボードの同期を待つ時間と、元へ戻すまでの時間
+let REMOTE_PASTE_KEY_DELAY_SECONDS: Double = 0.5
+let REMOTE_PASTE_RESTORE_DELAY_SECONDS: Double = 3.0
 
 // MARK: - Virtual Key Codes (macOS)
 
 /// Virtual key code for 'V' key
 let VK_V: CGKeyCode = 9
+
+/// Virtual key code for 'C' key
+let VK_C: CGKeyCode = 8
+
+/// コピー操作で選択を読み取るとき、クリップボードが変わるのを待つ上限
+let COPY_SELECTION_TIMEOUT_SECONDS: Double = 0.3
+
+/// コピー操作のあと、クリップボードに文字列が書き込まれるのを待つ上限
+/// （番号が変わってから中身が入るまでに、わずかな間がある）
+let COPY_SELECTION_SETTLE_SECONDS: Double = 0.3
 
 /// Virtual key code for Command key
 let VK_COMMAND: CGKeyCode = 55

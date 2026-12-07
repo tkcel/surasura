@@ -79,13 +79,28 @@ class IOBridge: NSObject {
 
                 // Parse playSound param (default true)
                 var shouldPlaySound = true
-                if let paramsDict = try JSONSerialization.jsonObject(with: paramsData) as? [String: Any],
-                   let playSound = paramsDict["playSound"] as? Bool {
-                    shouldPlaySound = playSound
+                var remote = false
+                var deleteSelection = false
+                var moveToSelectionEnd = false
+                if let paramsDict = try JSONSerialization.jsonObject(with: paramsData) as? [String: Any] {
+                    if let playSound = paramsDict["playSound"] as? Bool {
+                        shouldPlaySound = playSound
+                    }
+                    if let isRemote = paramsDict["remote"] as? Bool {
+                        remote = isRemote
+                    }
+                    if let value = paramsDict["deleteSelection"] as? Bool {
+                        deleteSelection = value
+                    }
+                    if let value = paramsDict["moveToSelectionEnd"] as? Bool {
+                        moveToSelectionEnd = value
+                    }
                 }
 
                 // Call the actual paste function (to be implemented in AccessibilityService or similar)
-                let success = accessibilityService.pasteText(transcript: pasteParams.transcript)
+                let success = accessibilityService.pasteText(
+                    transcript: pasteParams.transcript, remote: remote, deleteSelection: deleteSelection,
+                    moveToSelectionEnd: moveToSelectionEnd)
 
                 // Play paste sound on success if enabled
                 if success && shouldPlaySound {
@@ -109,17 +124,57 @@ class IOBridge: NSObject {
                 rpcResponse = RPCResponseSchema(error: errPayload, id: request.id, result: nil)
             }
 
+        case .copySelection:
+            let text = accessibilityService.copySelection()
+            do {
+                let resultData = try JSONSerialization.data(withJSONObject: ["text": text])
+                let resultAsJsonAny = try jsonDecoder.decode(JSONAny.self, from: resultData)
+                rpcResponse = RPCResponseSchema(error: nil, id: request.id, result: resultAsJsonAny)
+            } catch {
+                let errPayload = Error(
+                    code: -32603, data: nil,
+                    message: "Error encoding result: \(error.localizedDescription)")
+                rpcResponse = RPCResponseSchema(error: errPayload, id: request.id, result: nil)
+            }
+
+        case .setCursor:
+            // マウスカーソルの形を変える（スーパーモードのカードの上で使う）
+            var name = "arrow"
+            if let paramsAnyCodable = request.params,
+               let paramsData = try? jsonEncoder.encode(paramsAnyCodable),
+               let paramsDict = try? JSONSerialization.jsonObject(with: paramsData) as? [String: Any],
+               let cursor = paramsDict["cursor"] as? String {
+                name = cursor
+            }
+            CursorService.set(name)
+            do {
+                let resultData = try JSONSerialization.data(withJSONObject: ["success": true])
+                let resultAsJsonAny = try jsonDecoder.decode(JSONAny.self, from: resultData)
+                rpcResponse = RPCResponseSchema(error: nil, id: request.id, result: resultAsJsonAny)
+            } catch {
+                let errPayload = Error(
+                    code: -32603, data: nil,
+                    message: "Error encoding result: \(error.localizedDescription)")
+                rpcResponse = RPCResponseSchema(error: errPayload, id: request.id, result: nil)
+            }
+
         case .muteSystemAudio:
             logToStderr("[IOBridge] Handling muteSystemAudio for ID: \(request.id)")
 
             // Parse playSound param (default true)
             var shouldPlaySound = true
+            // mute が false のときは消音せず、開始音だけ鳴らす（設定「録音中はほかの音を消す」がオフ）
+            var shouldMute = true
             if let paramsAnyCodable = request.params {
                 do {
                     let paramsData = try jsonEncoder.encode(paramsAnyCodable)
-                    if let paramsDict = try JSONSerialization.jsonObject(with: paramsData) as? [String: Any],
-                       let playSound = paramsDict["playSound"] as? Bool {
-                        shouldPlaySound = playSound
+                    if let paramsDict = try JSONSerialization.jsonObject(with: paramsData) as? [String: Any] {
+                        if let playSound = paramsDict["playSound"] as? Bool {
+                            shouldPlaySound = playSound
+                        }
+                        if let mute = paramsDict["mute"] as? Bool {
+                            shouldMute = mute
+                        }
                     }
                 } catch {
                     logToStderr("[IOBridge] Error parsing muteSystemAudio params: \(error.localizedDescription)")
@@ -128,7 +183,7 @@ class IOBridge: NSObject {
 
             if !shouldPlaySound {
                 // Skip sound, just mute
-                let success = accessibilityService.muteSystemAudio()
+                let success = shouldMute ? accessibilityService.muteSystemAudio() : true
                 let resultPayload = MuteSystemAudioResultSchema(
                     message: success ? "Mute command sent" : "Failed to send mute command",
                     success: success)
@@ -159,7 +214,7 @@ class IOBridge: NSObject {
                 self.logToStderr(
                     "[IOBridge] rec-start.mp3 finished playing successfully. Proceeding to mute system audio. ID: \(request.id)"
                 )
-                let success = self.accessibilityService.muteSystemAudio()
+                let success = shouldMute ? self.accessibilityService.muteSystemAudio() : true
                 let resultPayload = MuteSystemAudioResultSchema(
                     message: success ? "Mute command sent" : "Failed to send mute command",
                     success: success)
@@ -247,6 +302,7 @@ class IOBridge: NSObject {
 
                 // Update the ShortcutManager with the new shortcuts
                 ShortcutManager.shared.setShortcuts(
+                    selectionEdit: shortcutsParams.selectionEdit ?? [],
                     pushToTalk: shortcutsParams.pushToTalk,
                     toggleRecording: shortcutsParams.toggleRecording,
                     pasteLastTranscription: shortcutsParams.pasteLastTranscription
@@ -397,11 +453,13 @@ class IOBridge: NSObject {
         logToStderr("[IOBridge] Handling getAccessibilityContext for ID: \(id)")
 
         // Parse params (default editableOnly = false per spec)
+        var applicationOnly = false
         var editableOnly = false
         if let paramsAnyCodable = params {
             do {
                 let paramsData = try jsonEncoder.encode(paramsAnyCodable)
                 let contextParams = try jsonDecoder.decode(GetAccessibilityContextParams.self, from: paramsData)
+                applicationOnly = contextParams.applicationOnly ?? false
                 editableOnly = contextParams.editableOnly ?? false
             } catch {
                 logToStderr("[IOBridge] Error decoding params: \(error.localizedDescription)")
@@ -410,7 +468,7 @@ class IOBridge: NSObject {
 
         // Call service with exception handling
         switch ExceptionCatcher.try({
-            AccessibilityContextService.getAccessibilityContext(editableOnly: editableOnly)
+            AccessibilityContextService.getAccessibilityContext(editableOnly: editableOnly, applicationOnly: applicationOnly)
         }) {
         case .success(let context):
             logToStderr("[IOBridge] Retrieved context for ID: \(id)")

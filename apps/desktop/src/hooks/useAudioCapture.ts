@@ -18,6 +18,7 @@ export interface UseAudioCaptureParams {
 
 export interface UseAudioCaptureOutput {
   voiceDetected: boolean;
+  captureState: "waiting" | "receiving" | "failed";
 }
 
 export const useAudioCapture = ({
@@ -25,6 +26,7 @@ export const useAudioCapture = ({
   enabled,
 }: UseAudioCaptureParams): UseAudioCaptureOutput => {
   const [voiceDetected, setVoiceDetected] = useState(false);
+  const [captureState, setCaptureState] = useState<UseAudioCaptureOutput["captureState"]>("waiting");
   const audioContextRef = useRef<AudioContext | null>(null);
   const sourceRef = useRef<MediaStreamAudioSourceNode | null>(null);
   const workletNodeRef = useRef<AudioWorkletNode | null>(null);
@@ -56,7 +58,9 @@ export const useAudioCapture = ({
         const audioConstraints: MediaTrackConstraints = {
           channelCount: 1,
           sampleRate: SAMPLE_RATE,
-          echoCancellation: true,
+          // エコー除去は使わない。有効だと macOS がマイクを開いている間ほかの音を絞り、
+          // 開始音や貼り付け音が聞こえなくなる。録音中はシステム音を止めているので不要
+          echoCancellation: false,
           noiseSuppression: true,
           autoGainControl: true,
         };
@@ -152,6 +156,7 @@ export const useAudioCapture = ({
           if (event.data.type === "audioFrame") {
             if (!firstFrameReceived) {
               firstFrameReceived = true;
+              if (!event.data.isFinal) setCaptureState("receiving");
               const firstFrameDuration =
                 performance.now() - firstFrameStartTime;
               console.log(
@@ -243,11 +248,15 @@ export const useAudioCapture = ({
       return;
     }
 
+    let active = true;
+    setCaptureState("waiting");
     startCapture().catch((error) => {
+      if (active) setCaptureState("failed");
       console.error("AudioCapture: Failed to start:", error);
     });
 
     return () => {
+      active = false;
       stopCapture().catch((error) => {
         console.error("AudioCapture: Failed to stop:", error);
       });
@@ -256,5 +265,6 @@ export const useAudioCapture = ({
 
   return {
     voiceDetected,
+    captureState: enabled ? captureState : "waiting",
   };
 };

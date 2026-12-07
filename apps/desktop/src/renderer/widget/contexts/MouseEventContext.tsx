@@ -15,12 +15,12 @@ interface MouseEventContextValue {
    * Enable mouse capture (widget captures clicks).
    * Automatically releases after FAILSAFE_TIMEOUT_MS.
    */
-  enableCapture: () => void;
+  enableCapture: (owner?: string) => void;
 
   /**
    * Disable mouse capture (clicks pass through to other apps).
    */
-  disableCapture: () => void;
+  disableCapture: (owner?: string) => void;
 
   /**
    * Force disable capture - use when state changes unexpectedly.
@@ -35,6 +35,9 @@ export const MouseEventProvider: React.FC<{ children: React.ReactNode }> = ({
 }) => {
   const setIgnoreMouseEvents = api.widget.setIgnoreMouseEvents.useMutation();
   const isCapturingRef = useRef(false);
+  // クリックを受け取りたい部品（ステータス表示、スーパーモードのカードなど）。
+  // 1つでも残っている間は受け取り続ける。ある部品からマウスが出ても、ほかの部品の分は切らない
+  const holdersRef = useRef(new Set<string>());
   const failsafeTimerRef = useRef<NodeJS.Timeout | null>(null);
 
   // Stable reference to mutate function
@@ -69,6 +72,7 @@ export const MouseEventProvider: React.FC<{ children: React.ReactNode }> = ({
             `[MouseCapture] Failsafe triggered - forcing release after ${FAILSAFE_TIMEOUT_MS}ms`
           );
           isCapturingRef.current = false;
+          holdersRef.current.clear();
           mutateRef.current({ ignore: true });
         }, FAILSAFE_TIMEOUT_MS);
       }
@@ -76,17 +80,20 @@ export const MouseEventProvider: React.FC<{ children: React.ReactNode }> = ({
     [clearFailsafeTimer]
   );
 
-  const enableCapture = useCallback(() => {
+  const enableCapture = useCallback((owner = "default") => {
+    holdersRef.current.add(owner);
     setIgnore(false);
   }, [setIgnore]);
 
-  const disableCapture = useCallback(() => {
-    setIgnore(true);
+  const disableCapture = useCallback((owner = "default") => {
+    holdersRef.current.delete(owner);
+    if (holdersRef.current.size === 0) setIgnore(true);
   }, [setIgnore]);
 
   const forceDisable = useCallback(() => {
     clearFailsafeTimer();
     isCapturingRef.current = false;
+    holdersRef.current.clear();
     console.log("[MouseCapture] Force disable");
     mutateRef.current({ ignore: true });
   }, [clearFailsafeTimer]);

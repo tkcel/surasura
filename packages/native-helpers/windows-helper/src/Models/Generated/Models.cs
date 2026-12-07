@@ -93,6 +93,10 @@ namespace WindowsHelper.Models
     public partial class GetAccessibilityContextParams
     {
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        [JsonPropertyName("applicationOnly")]
+        public bool? ApplicationOnly { get; set; }
+
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         [JsonPropertyName("editableOnly")]
         public bool? EditableOnly { get; set; }
     }
@@ -260,8 +264,20 @@ namespace WindowsHelper.Models
     public partial class PasteTextParams
     {
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        [JsonPropertyName("deleteSelection")]
+        public bool? DeleteSelection { get; set; }
+
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        [JsonPropertyName("moveToSelectionEnd")]
+        public bool? MoveToSelectionEnd { get; set; }
+
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         [JsonPropertyName("playSound")]
         public bool? PlaySound { get; set; }
+
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        [JsonPropertyName("remote")]
+        public bool? Remote { get; set; }
 
         [JsonPropertyName("transcript")]
         public string Transcript { get; set; }
@@ -307,6 +323,10 @@ namespace WindowsHelper.Models
 
         [JsonPropertyName("pushToTalk")]
         public List<string> PushToTalk { get; set; }
+
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        [JsonPropertyName("selectionEdit")]
+        public List<string> SelectionEdit { get; set; }
 
         [JsonPropertyName("toggleRecording")]
         public List<string> ToggleRecording { get; set; }
@@ -534,7 +554,7 @@ namespace WindowsHelper.Models
         public bool? ShiftKey { get; set; }
     }
 
-    public enum Method { GetAccessibilityContext, GetAccessibilityStatus, GetAccessibilityTreeDetails, MuteSystemAudio, PasteText, RequestAccessibilityPermission, RestoreSystemAudio, SetShortcuts };
+    public enum Method { CopySelection, GetAccessibilityContext, GetAccessibilityStatus, GetAccessibilityTreeDetails, MuteSystemAudio, PasteText, RequestAccessibilityPermission, RestoreSystemAudio, SetCursor, SetShortcuts };
 
     public enum The0 { ClipboardCopy, None, SelectedTextRange, SelectedTextRanges, StringForRange, TextMarkerRange, ValueAttribute };
 
@@ -688,6 +708,8 @@ namespace WindowsHelper.Models
             var value = reader.GetString();
             switch (value)
             {
+                case "copySelection":
+                    return Method.CopySelection;
                 case "getAccessibilityContext":
                     return Method.GetAccessibilityContext;
                 case "getAccessibilityStatus":
@@ -702,6 +724,8 @@ namespace WindowsHelper.Models
                     return Method.RequestAccessibilityPermission;
                 case "restoreSystemAudio":
                     return Method.RestoreSystemAudio;
+                case "setCursor":
+                    return Method.SetCursor;
                 case "setShortcuts":
                     return Method.SetShortcuts;
             }
@@ -712,6 +736,9 @@ namespace WindowsHelper.Models
         {
             switch (value)
             {
+                case Method.CopySelection:
+                    JsonSerializer.Serialize(writer, "copySelection", options);
+                    return;
                 case Method.GetAccessibilityContext:
                     JsonSerializer.Serialize(writer, "getAccessibilityContext", options);
                     return;
@@ -732,6 +759,9 @@ namespace WindowsHelper.Models
                     return;
                 case Method.RestoreSystemAudio:
                     JsonSerializer.Serialize(writer, "restoreSystemAudio", options);
+                    return;
+                case Method.SetCursor:
+                    JsonSerializer.Serialize(writer, "setCursor", options);
                     return;
                 case Method.SetShortcuts:
                     JsonSerializer.Serialize(writer, "setShortcuts", options);

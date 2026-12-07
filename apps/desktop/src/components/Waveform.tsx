@@ -7,6 +7,8 @@ interface WaveformProps {
   voiceDetected: boolean;
   baseHeight?: number;
   silentHeight?: number;
+  /** バーの色（Tailwind の背景クラス）。既定は白。 */
+  colorClass?: string;
 }
 
 export function Waveform({
@@ -15,6 +17,7 @@ export function Waveform({
   voiceDetected,
   baseHeight = 20,
   silentHeight = 20,
+  colorClass = "bg-white",
 }: WaveformProps) {
   // Calculate animation values
   const minHeight = silentHeight;
@@ -22,12 +25,12 @@ export function Waveform({
   const midHeight = minHeight + (maxHeight - minHeight) * 0.6;
 
   if (!isRecording) {
-    return <div className="h-[15%] w-[2px] rounded-full bg-white" />;
+    return <div className={`h-[15%] w-[2px] rounded-full ${colorClass}`} />;
   }
 
   return (
     <motion.div
-      className="w-[2px] rounded-full bg-white"
+      className={`w-[2px] rounded-full ${colorClass}`}
       style={{ height: `${silentHeight}%` }}
       animate={{
         height: voiceDetected

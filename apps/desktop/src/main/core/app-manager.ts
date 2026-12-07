@@ -83,7 +83,10 @@ export class AppManager {
     await this.setupMenu();
 
     // Initialize tray
-    this.trayManager.initialize(this.windowManager);
+    this.trayManager.initialize(
+      this.windowManager,
+      this.serviceManager.getService("settingsService") ?? undefined,
+    );
 
     // Setup IPC handlers
     ipcMain.handle("open-external", async (_event, url: string) => {

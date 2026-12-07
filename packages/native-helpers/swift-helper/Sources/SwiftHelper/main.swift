@@ -105,7 +105,7 @@ func eventTapCallback(
         }
     } else if type == .flagsChanged {
         // Handle flags changed events (like Fn key press/release)
-        // Modifier-only events always pass through - they don't cause unwanted behavior on their own
+        // Forward shortcuts to Electron before deciding whether macOS also receives them.
         let keyCode = event.getIntegerValueField(.keyboardEventKeycode)
 
         // ====================================================================
@@ -138,6 +138,10 @@ func eventTapCallback(
         )
 
         anInstance.sendKeyEvent(helperEvent)
+        if keyCode == Int64(VK_FUNCTION),
+           ShortcutManager.shared.consumeGlobeTransition(isDown: fnPressed, flags: event.flags) {
+            return nil
+        }
     } else if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
         // Re-enable the tap if it times out or is disabled by user input
         if let tap = anInstance.eventTap {
@@ -150,6 +154,55 @@ func eventTapCallback(
 
 class SwiftHelper {
     var eventTap: CFMachPort?
+    private var globeActionTap: CFMachPort?
+    private var globeRelease: CGEventTimestamp?
+    private var consumedGlobeAction = false
+
+    // A short physical Globe tap emits flagsChanged(63), then a distinct
+    // keyDown/keyUp(179) that toggles the system character palette on this Mac.
+    private func filterGlobeAction(_ type: CGEventType, _ event: CGEvent) -> Bool {
+        let code = event.getIntegerValueField(.keyboardEventKeycode)
+        if type == .flagsChanged, code == Int64(VK_FUNCTION) {
+            globeRelease = !event.flags.contains(.maskSecondaryFn) && ShortcutManager.shared.hasGlobeTapBinding
+                ? event.timestamp : nil
+        } else if code == 179 {
+            if type == .keyDown {
+                if let release = globeRelease, event.timestamp >= release,
+                   event.timestamp - release <= 150_000_000, ShortcutManager.shared.hasGlobeTapBinding {
+                    consumedGlobeAction = true
+                }
+                globeRelease = nil
+                return consumedGlobeAction
+            }
+            if type == .keyUp {
+                defer { consumedGlobeAction = false }
+                return consumedGlobeAction
+            }
+        }
+        return false
+    }
+
+    private func installGlobeActionFilter(mask: CGEventMask) {
+        globeActionTap = CGEvent.tapCreate(
+            tap: .cghidEventTap, place: .headInsertEventTap, options: .defaultTap,
+            eventsOfInterest: mask, callback: { _, type, event, context in
+                guard let context else { return Unmanaged.passUnretained(event) }
+                let helper = Unmanaged<SwiftHelper>.fromOpaque(context).takeUnretainedValue()
+                if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
+                    helper.globeRelease = nil
+                    helper.consumedGlobeAction = false
+                    if let tap = helper.globeActionTap { CGEvent.tapEnable(tap: tap, enable: true) }
+                } else if helper.filterGlobeAction(type, event) {
+                    return nil
+                }
+                return Unmanaged.passUnretained(event)
+            }, userInfo: Unmanaged.passUnretained(self).toOpaque())
+        if let tap = globeActionTap {
+            CFRunLoopAddSource(CFRunLoopGetCurrent(), CFMachPortCreateRunLoopSource(nil, tap, 0), .commonModes)
+            CGEvent.tapEnable(tap: tap, enable: true)
+        }
+    }
+
     let outputPipe = Pipe()
     let errorPipe = Pipe()  // For logging errors from the helper
 
@@ -209,6 +262,7 @@ class SwiftHelper {
             userInfo: selfPtr
         ) {
             self.eventTap = tap
+            installGlobeActionFilter(mask: CGEventMask(eventMask))
 
             // Create a run loop source and add it to the current run loop
             let runLoopSource = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)
@@ -254,6 +308,7 @@ class SwiftHelper {
     }
 
     deinit {
+        if let globeActionTap { CFMachPortInvalidate(globeActionTap) }
         if let tap = eventTap {
             CGEvent.tapEnable(tap: tap, enable: false)
             // CFMachPortInvalidate(tap) // This might be needed for complete cleanup

@@ -5,11 +5,11 @@ import { api } from "@/trpc/react";
 import { toast } from "sonner";
 
 /**
- * Push to Talk shortcut input for onboarding
+ * 音声入力（録音の開始・停止）のショートカット入力
  * Wraps ShortcutInput with label and handles data fetching/saving
  */
 export function OnboardingShortcutInput() {
-  const [pushToTalkShortcut, setPushToTalkShortcut] = useState<string[]>([]);
+  const [toggleShortcut, setToggleShortcut] = useState<string[]>([]);
   const [isRecording, setIsRecording] = useState(false);
 
   const utils = api.useUtils();
@@ -28,14 +28,14 @@ export function OnboardingShortcutInput() {
   // Load current shortcut
   useEffect(() => {
     if (shortcutsQuery.data) {
-      setPushToTalkShortcut(shortcutsQuery.data.pushToTalk);
+      setToggleShortcut(shortcutsQuery.data.toggleRecording);
     }
   }, [shortcutsQuery.data]);
 
   const handleShortcutChange = (shortcut: string[]) => {
-    setPushToTalkShortcut(shortcut);
+    setToggleShortcut(shortcut);
     setShortcutMutation.mutate({
-      type: "pushToTalk",
+      type: "toggleRecording",
       shortcut: shortcut,
     });
   };
@@ -44,15 +44,15 @@ export function OnboardingShortcutInput() {
     <div className="flex items-center justify-between">
       <div>
         <Label className="text-base font-semibold text-foreground">
-          Push to Talk
+          音声入力
         </Label>
         <p className="text-xs text-muted-foreground mt-1">
-          キーを押している間、音声入力が有効になります
+          1回押すと音声入力を開始し、もう1回押すと停止します
         </p>
       </div>
       <div className="min-w-[200px] flex justify-end">
         <ShortcutInput
-          value={pushToTalkShortcut}
+          value={toggleShortcut}
           onChange={handleShortcutChange}
           isRecordingShortcut={isRecording}
           onRecordingShortcutChange={setIsRecording}

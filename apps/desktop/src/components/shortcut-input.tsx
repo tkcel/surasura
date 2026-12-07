@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { Pencil, X } from "lucide-react";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -138,32 +138,36 @@ export function ShortcutInput({
   onDisabledChange,
 }: ShortcutInputProps) {
   const [activeKeys, setActiveKeys] = useState<string[]>([]);
+  const pressedKeysRef = useRef<string[]>([]);
+  const capturingRef = useRef(false);
   const setRecordingStateMutation =
     api.settings.setShortcutRecordingState.useMutation();
 
   const handleStartRecording = () => {
+    pressedKeysRef.current = [];
+    capturingRef.current = true;
     onRecordingShortcutChange(true);
     setRecordingStateMutation.mutate(true);
   };
 
   const handleCancelRecording = () => {
+    capturingRef.current = false;
     onRecordingShortcutChange(false);
     setActiveKeys([]);
     setRecordingStateMutation.mutate(false);
   };
 
-  // Subscribe to key events when recording
-  // Note: activeKeys closure is fresh on each render because useSubscription
-  // updates its callback reference, so previousKeys correctly captures the
-  // previous state value when onData fires.
   api.settings.activeKeysUpdates.useSubscription(undefined, {
     enabled: isRecordingShortcut,
     onData: (keys: string[]) => {
-      const previousKeys = activeKeys;
+      if (!capturingRef.current) return;
+      const previousKeys = pressedKeysRef.current;
+      pressedKeysRef.current = keys;
       setActiveKeys(keys);
 
       // When any key is released, validate the combination
       if (previousKeys.length > 0 && keys.length < previousKeys.length) {
+        capturingRef.current = false;
         const result = validateShortcutFormat(previousKeys);
 
         if (result.valid && result.shortcut) {
@@ -181,6 +185,12 @@ export function ShortcutInput({
       console.error("Error subscribing to active keys", error);
     },
   });
+
+  // Restore normal shortcuts if the settings page is closed during assignment.
+  const setRecordingState = setRecordingStateMutation.mutate;
+  useEffect(() => () => {
+    if (capturingRef.current) setRecordingState(false);
+  }, [setRecordingState]);
 
   // Reset state when recording starts
   useEffect(() => {

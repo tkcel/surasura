@@ -3,11 +3,16 @@ import * as path from "path";
 import { logger } from "../logger";
 import type { WindowManager } from "../core/window-manager";
 import { isMacOS, isWindows } from "../../utils/platform";
+import type { SettingsService } from "../../services/settings-service";
+import { microphoneMenuItems, type TrayMicrophones } from "./tray-microphones";
 
 export class TrayManager {
   private static instance: TrayManager | null = null;
   private tray: Tray | null = null;
   private windowManager: WindowManager | null = null;
+  private settingsService: SettingsService | null = null;
+  private microphones: TrayMicrophones | null = null;
+  private preferredMicrophone: string | undefined;
 
   private constructor() {}
 
@@ -18,8 +23,9 @@ export class TrayManager {
     return TrayManager.instance;
   }
 
-  initialize(windowManager: WindowManager): void {
+  initialize(windowManager: WindowManager, settingsService?: SettingsService): void {
     this.windowManager = windowManager;
+    this.settingsService = settingsService ?? null;
     // Create tray icon
     const iconPath = this.getIconPath();
     logger.main.info(`Loading tray icon from: ${iconPath}`);
@@ -42,8 +48,64 @@ export class TrayManager {
     // Set tooltip
     this.tray.setToolTip("surasura");
 
-    // Create context menu
+    this.rebuildMenu();
+
+    // マイクの選択は、設定画面で変えたときもメニューに反映する
+    if (settingsService) {
+      settingsService.on("recording-changed", (recording?: { preferredMicrophoneName?: string }) => {
+        this.preferredMicrophone = recording?.preferredMicrophoneName;
+        this.rebuildMenu();
+      });
+      void settingsService.getRecordingSettings().then(
+        (recording) => {
+          this.preferredMicrophone = recording?.preferredMicrophoneName;
+          this.rebuildMenu();
+        },
+        (error) => logger.main.warn("Failed to read microphone setting for tray", error),
+      );
+    }
+
+    logger.main.info("Tray initialized successfully");
+  }
+
+  /** 録音バーから、接続中のマイクの一覧を受け取る（抜き差しのたびに呼ばれる） */
+  setMicrophones(microphones: TrayMicrophones): void {
+    this.microphones = microphones;
+    logger.main.info("Tray microphones updated", { count: microphones.devices.length });
+    this.rebuildMenu();
+  }
+
+  private async selectMicrophone(deviceName: string | null): Promise<void> {
+    if (!this.settingsService) return;
+    try {
+      const current = await this.settingsService.getRecordingSettings();
+      await this.settingsService.setRecordingSettings({
+        defaultFormat: "wav" as const,
+        sampleRate: 16000 as const,
+        autoStopSilence: false,
+        silenceThreshold: 0.1,
+        maxRecordingDuration: 300,
+        ...current,
+        preferredMicrophoneName: deviceName || undefined,
+      });
+      logger.main.info("Preferred microphone updated from tray");
+    } catch (error) {
+      logger.main.error("Failed to set microphone from tray", error);
+      // ラジオボタンの見た目を、保存されている選択に戻す
+      this.rebuildMenu();
+    }
+  }
+
+  private rebuildMenu(): void {
+    if (!this.tray || this.tray.isDestroyed()) return;
     const contextMenu = Menu.buildFromTemplate([
+      {
+        label: "マイク",
+        submenu: microphoneMenuItems(this.microphones, this.preferredMicrophone, (name) => {
+          void this.selectMicrophone(name);
+        }),
+      },
+      { type: "separator" as const },
       {
         label: "設定画面を開く",
         click: async () => {
@@ -78,10 +140,7 @@ export class TrayManager {
       },
     ]);
 
-    // Set the context menu
     this.tray.setContextMenu(contextMenu);
-
-    logger.main.info("Tray initialized successfully");
   }
 
   private getIconPath(): string {

@@ -224,12 +224,20 @@ export class ServiceManager {
   private initializeAutoUpdater(): void {
     this.autoUpdaterService = new AutoUpdaterService();
 
-    // Run update check asynchronously to not block startup
-    this.autoUpdaterService
-      .checkForUpdatesAndNotify()
-      .catch((error) => {
-        logger.updater.error("Startup update check failed", { error });
-      });
+    // 起動時と、起動したままでも1時間ごとに、新しい版があれば案内する。録音中は割り込まない
+    const prompt = () => {
+      this.autoUpdaterService
+        ?.promptForUpdate(
+          () => this.recordingManager?.getState() !== "idle",
+          // 「今すぐアップデート」を選んだら、進み具合を表示するアプリ画面を出す
+          () => this.windowManager?.createOrShowMainWindow(),
+        )
+        .catch((error) =>
+          logger.updater.error("Update prompt failed", { error }),
+        );
+    };
+    prompt();
+    setInterval(prompt, 60 * 60 * 1000).unref();
   }
 
   /**

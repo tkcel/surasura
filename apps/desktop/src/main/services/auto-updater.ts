@@ -1,7 +1,11 @@
-import { app } from "electron";
+import { app, dialog } from "electron";
 import { autoUpdater, UpdateInfo } from "electron-updater";
 import { EventEmitter } from "events";
 import { logger } from "../logger";
+
+// 自動で確認する間隔と、「後で」を選んだあとに再び案内するまでの時間
+const CHECK_INTERVAL_MS = 60 * 60 * 1000;
+const REMIND_AFTER_MS = 12 * 60 * 60 * 1000;
 
 export interface UpdateCheckResult {
   updateAvailable: boolean;
@@ -10,11 +14,25 @@ export interface UpdateCheckResult {
   releaseNotes?: string;
 }
 
+/**
+ * 「今すぐアップデート」を選んだあとの進み具合。アプリ画面に表示する。
+ * downloading: ダウンロード中 / installing: ダウンロードが済み、再起動して更新するところ
+ */
+export interface UpdateProgressState {
+  phase: "idle" | "downloading" | "installing";
+  version?: string;
+  percent: number;
+}
+
 export class AutoUpdaterService extends EventEmitter {
   private _isCheckingForUpdate = false;
   private _updateAvailable = false;
   private _updateInfo: UpdateInfo | null = null;
   private _updateDownloaded = false;
+  private lastCheckedAt = 0;
+  private postponedAt = 0;
+  private prompting = false;
+  private _progressState: UpdateProgressState = { phase: "idle", percent: 0 };
 
   constructor() {
     super();
@@ -26,7 +44,7 @@ export class AutoUpdaterService extends EventEmitter {
     autoUpdater.autoDownload = false;
     autoUpdater.autoInstallOnAppQuit = true;
 
-    // Set feed URL to the release repository
+    // 配信元は公開リポジトリの GitHub Releases
     autoUpdater.setFeedURL({
       provider: "github",
       owner: "tkcel",
@@ -71,6 +89,16 @@ export class AutoUpdaterService extends EventEmitter {
         total: progressObj.total,
       });
       this.emit("download-progress", progressObj);
+      if (this._progressState.phase === "downloading") {
+        this.setProgressState({
+          ...this._progressState,
+          // 表示が後戻りしないようにする（差分ダウンロードから全体の取得に切り替わると 0 に戻るため）
+          percent: Math.max(
+            this._progressState.percent,
+            Math.min(100, Math.floor(progressObj.percent || 0)),
+          ),
+        });
+      }
     });
 
     autoUpdater.on("update-downloaded", (info: UpdateInfo) => {
@@ -124,6 +152,72 @@ export class AutoUpdaterService extends EventEmitter {
     }
   }
 
+  /**
+   * 新しい版があれば案内し、選ばれたらダウンロードして再起動・更新する。
+   * 起動時と1時間ごとに呼ばれる。確認は1時間に1回まで。「後で」を選んだら12時間は案内しない。
+   * 録音中（isBusy が true）は割り込まず、次の機会に回す。
+   * 「今すぐアップデート」を選んだら showApp でアプリ画面を出し、そこにダウンロードの進み具合を表示する。
+   */
+  async promptForUpdate(
+    isBusy: () => boolean = () => false,
+    showApp: () => void | Promise<void> = () => {},
+  ): Promise<void> {
+    if (!app.isPackaged || this.prompting) return;
+    const now = Date.now();
+    if (now - this.lastCheckedAt < CHECK_INTERVAL_MS) return;
+    if (now - this.postponedAt < REMIND_AFTER_MS) return;
+    if (isBusy()) return;
+    this.prompting = true;
+    try {
+      const result = await this.checkForUpdates(false);
+      this.lastCheckedAt = Date.now();
+      if (!result.updateAvailable || !result.newVersion || isBusy()) return;
+
+      const choice = await dialog.showMessageBox({
+        type: "info",
+        title: "surasura",
+        message: `新しいバージョン（v${result.newVersion}）があります`,
+        detail: `現在のバージョンは v${result.currentVersion} です。アップデートするとアプリが再起動します。`,
+        buttons: ["今すぐアップデート", "後で"],
+        defaultId: 0,
+        cancelId: 1,
+      });
+      if (choice.response !== 0) {
+        this.postponedAt = Date.now();
+        return;
+      }
+      this.setProgressState({ phase: "downloading", version: result.newVersion, percent: 0 });
+      // 画面を出せなくても更新は続ける
+      const showFailed = (error: unknown) =>
+        logger.updater.error("Could not show the app window for the update", {
+          error: error instanceof Error ? error.message : String(error),
+        });
+      try {
+        void Promise.resolve(showApp()).catch(showFailed);
+      } catch (error) {
+        showFailed(error);
+      }
+      await this.downloadUpdate();
+      if (!this._updateDownloaded) throw new Error("ダウンロードを完了できませんでした");
+      this.setProgressState({ phase: "installing", version: result.newVersion, percent: 100 });
+      this.quitAndInstall();
+    } catch (error) {
+      this.setProgressState({ phase: "idle", percent: 0 });
+      // 確認の失敗（通信断など）は黙って次の機会に回す。ダウンロードを始めたあとの失敗だけ知らせる
+      logger.updater.error("Update failed", {
+        error: error instanceof Error ? error.message : String(error),
+      });
+      if (this._updateAvailable && this.lastCheckedAt >= now) {
+        dialog.showErrorBox(
+          "アップデートできませんでした",
+          "通信状態を確認して、しばらくしてからもう一度お試しください。「このアプリについて」からも更新できます。",
+        );
+      }
+    } finally {
+      this.prompting = false;
+    }
+  }
+
   async checkForUpdatesAndNotify(): Promise<void> {
     if (!app.isPackaged) {
       logger.updater.info(
@@ -139,6 +233,16 @@ export class AutoUpdaterService extends EventEmitter {
         error: error instanceof Error ? error.message : String(error),
       });
     }
+  }
+
+  /** 「今すぐアップデート」を選んだあとの進み具合。 */
+  getProgressState(): UpdateProgressState {
+    return this._progressState;
+  }
+
+  private setProgressState(state: UpdateProgressState): void {
+    this._progressState = state;
+    this.emit("progress-state", state);
   }
 
   isCheckingForUpdate(): boolean {

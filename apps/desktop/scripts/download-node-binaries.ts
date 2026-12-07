@@ -141,11 +141,12 @@ async function extractArchive(
   console.log("  Extracting archive...");
 
   if (platform === "win32") {
-    // Use unzip command (available on macOS) to extract zip files
-    execSync(
-      `powershell -Command "Expand-Archive -Path '${archivePath}' -DestinationPath '${tempDir}' -Force"`,
-      { stdio: "inherit" },
-    );
+    // Windows 標準の tar（bsdtar）は zip も展開できる。System32 のものを明示して使う
+    // （PATH の先頭に Git 付属の GNU tar があると zip を扱えない）。
+    // 以前は PowerShell の Expand-Archive を使っていたが、PowerShell 7 から Windows PowerShell を
+    // 呼ぶ CI 環境では「ExtractToDirectory のオーバーロードが見つからない」で失敗する。
+    const tar = path.join(process.env.SystemRoot ?? "C:\\Windows", "System32", "tar.exe");
+    execSync(`"${tar}" -xf "${archivePath}" -C "${tempDir}"`, { stdio: "inherit" });
   } else {
     // Use tar for Unix-like systems
     execSync(`tar -xzf "${archivePath}" -C "${tempDir}"`, { stdio: "inherit" });

@@ -7,16 +7,18 @@ import { createRouter, procedure } from "../trpc";
 import { dbPath, closeDatabase } from "../../db";
 import { getDefaultShortcuts } from "../../db/app-settings";
 import * as fs from "fs/promises";
+import { SUPER_MODE_MODEL, SUPER_MODE_MODELS } from "../../services/super-mode";
+import { TrayManager } from "../../main/managers/tray-manager";
 
 // FormatPreset schema
 const FormatPresetSchema = z.object({
   id: z.string(),
   name: z.string().max(20),
-  modelId: z.enum(["gpt-5-nano", "gpt-5-mini", "gpt-5", "gpt-4.1-nano", "gpt-4o-mini", "gpt-4.1-mini", "gpt-4.1", "gpt-4o"]),
-  instructions: z.string().max(1000),
+  modelId: z.enum(["gpt-6-luna", "gpt-6.1-terra", "gpt-5-nano", "gpt-5-mini", "gpt-5", "gpt-4.1-nano", "gpt-4o-mini", "gpt-4.1-mini", "gpt-4.1", "gpt-4o"]),
+  instructions: z.string().max(2000),
   isDefault: z.boolean(),
   color: z.enum(["yellow", "blue", "green", "red", "purple", "orange"]),
-  speechModelId: z.enum(["gpt-4o-mini-transcribe", "whisper-1", "gpt-4o-transcribe"]).optional(),
+  speechModelId: z.enum(["gpt-transcribe", "gpt-4o-mini-transcribe", "whisper-1", "gpt-4o-transcribe"]).optional(),
   formattingEnabled: z.boolean().optional(),
   createdAt: z.string(),
   updatedAt: z.string(),
@@ -35,11 +37,11 @@ const PresetConfigSchema = z.object({
 const CreateFormatPresetSchema = z.object({
   name: z.string().min(1).max(20),
   type: z.enum(["formatting", "answering"]).default("formatting"),
-  modelId: z.enum(["gpt-5-nano", "gpt-5-mini", "gpt-5", "gpt-4.1-nano", "gpt-4o-mini", "gpt-4.1-mini", "gpt-4.1", "gpt-4o"]),
-  instructions: z.string().max(1000),
+  modelId: z.enum(["gpt-6-luna", "gpt-6.1-terra", "gpt-5-nano", "gpt-5-mini", "gpt-5", "gpt-4.1-nano", "gpt-4o-mini", "gpt-4.1-mini", "gpt-4.1", "gpt-4o"]),
+  instructions: z.string().max(2000),
   isDefault: z.boolean().default(false),
   color: z.enum(["yellow", "blue", "green", "red", "purple", "orange"]).default("yellow"),
-  speechModelId: z.enum(["gpt-4o-mini-transcribe", "whisper-1", "gpt-4o-transcribe"]).optional(),
+  speechModelId: z.enum(["gpt-transcribe", "gpt-4o-mini-transcribe", "whisper-1", "gpt-4o-transcribe"]).optional(),
   formattingEnabled: z.boolean().default(true),
 });
 
@@ -48,11 +50,11 @@ const UpdateFormatPresetSchema = z.object({
   id: z.string(),
   name: z.string().min(1).max(20).optional(),
   type: z.enum(["formatting", "answering"]).optional(),
-  modelId: z.enum(["gpt-5-nano", "gpt-5-mini", "gpt-5", "gpt-4.1-nano", "gpt-4o-mini", "gpt-4.1-mini", "gpt-4.1", "gpt-4o"]).optional(),
-  instructions: z.string().max(1000).optional(),
+  modelId: z.enum(["gpt-6-luna", "gpt-6.1-terra", "gpt-5-nano", "gpt-5-mini", "gpt-5", "gpt-4.1-nano", "gpt-4o-mini", "gpt-4.1-mini", "gpt-4.1", "gpt-4o"]).optional(),
+  instructions: z.string().max(2000).optional(),
   isDefault: z.boolean().optional(),
   color: z.enum(["yellow", "blue", "green", "red", "purple", "orange"]).optional(),
-  speechModelId: z.enum(["gpt-4o-mini-transcribe", "whisper-1", "gpt-4o-transcribe"]).optional(),
+  speechModelId: z.enum(["gpt-transcribe", "gpt-4o-mini-transcribe", "whisper-1", "gpt-4o-transcribe"]).optional(),
   formattingEnabled: z.boolean().optional(),
 });
 
@@ -62,6 +64,7 @@ const ShortcutTypeSchema = z.enum([
   "toggleRecording",
   "pasteLastTranscription",
   "cancelRecording",
+  "selectionEdit",
   "selectPreset1",
   "selectPreset2",
   "selectPreset3",
@@ -98,6 +101,7 @@ const AppPreferencesSchema = z.object({
   launchAtLogin: z.boolean().optional(),
   minimizeToTray: z.boolean().optional(),
   soundEnabled: z.boolean().optional(),
+  muteWhileRecording: z.boolean().optional(),
   autoPasteEnabled: z.boolean().optional(),
 });
 
@@ -505,7 +509,6 @@ export const settingsRouter = createRouter({
     const defaults = getDefaultShortcuts();
 
     // Reset each shortcut type to default
-    await shortcutManager.setShortcut("pushToTalk", defaults.pushToTalk);
     await shortcutManager.setShortcut(
       "toggleRecording",
       defaults.toggleRecording,
@@ -514,6 +517,7 @@ export const settingsRouter = createRouter({
       "cancelRecording",
       defaults.cancelRecording,
     );
+    await shortcutManager.setShortcut("selectionEdit", defaults.selectionEdit);
     await shortcutManager.setShortcut("pasteLastTranscription", []);
     await shortcutManager.setShortcut("selectPreset1", defaults.selectPreset1);
     await shortcutManager.setShortcut("selectPreset2", defaults.selectPreset2);
@@ -633,6 +637,34 @@ export const settingsRouter = createRouter({
         throw error;
       }
     }),
+
+  // 録音バーが、接続中のマイクの一覧をメニューバー（トレイ）へ伝える
+  reportAudioDevices: procedure
+    .input(
+      z.object({
+        devices: z.array(z.string().min(1).max(200)).max(50),
+        defaultName: z.string().max(200),
+      }),
+    )
+    .mutation(({ input }) => {
+      TrayManager.getInstance().setMicrophones(input);
+      return true;
+    }),
+
+  // マイクの選択など録音設定が変わったことを、開いている画面へ知らせる
+  // eslint-disable-next-line deprecation/deprecation
+  recordingSettingsUpdates: procedure.subscription(({ ctx }) => {
+    return observable<{ preferredMicrophoneName?: string }>((emit) => {
+      const settingsService = ctx.serviceManager.getService("settingsService");
+      if (!settingsService) return () => {};
+      const handle = (recording?: { preferredMicrophoneName?: string }) =>
+        emit.next({ preferredMicrophoneName: recording?.preferredMicrophoneName });
+      settingsService.on("recording-changed", handle);
+      return () => {
+        settingsService.off("recording-changed", handle);
+      };
+    });
+  }),
 
   // Get app version
   getAppVersion: procedure.query(() => {
@@ -784,6 +816,20 @@ export const settingsRouter = createRouter({
     }
   }),
 
+  // スーパーモードで使うモデル
+  getSuperModeModel: procedure.query(async ({ ctx }) => {
+    const model = await ctx.serviceManager.getService("settingsService").getSuperModeModel();
+    return (SUPER_MODE_MODELS as readonly string[]).includes(model ?? "") ? model! : SUPER_MODE_MODEL;
+  }),
+
+  setSuperModeModel: procedure
+    .input(z.object({ modelId: z.enum(SUPER_MODE_MODELS) }))
+    .mutation(async ({ input, ctx }) => {
+      await ctx.serviceManager.getService("settingsService").setSuperModeModel(input.modelId);
+      ctx.serviceManager.getLogger()?.main.info("Super mode model updated", { modelId: input.modelId });
+      return true;
+    }),
+
   // Get default speech model (Whisper)
   getDefaultSpeechModel: procedure.query(async ({ ctx }) => {
     try {
@@ -927,11 +973,6 @@ export const settingsRouter = createRouter({
       shell.showItemInFolder(input.path);
       return { success: true };
     }),
-
-  // Get audio folder path
-  getAudioFolderPath: procedure.query(() => {
-    return path.join(app.getPath("userData"), "audio");
-  }),
 
   // Get app preferences (launch at login, minimize to tray, etc.)
   getPreferences: procedure.query(async ({ ctx }) => {

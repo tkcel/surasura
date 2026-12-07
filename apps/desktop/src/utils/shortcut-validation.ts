@@ -7,6 +7,7 @@ export type ShortcutType =
   | "pushToTalk"
   | "toggleRecording"
   | "pasteLastTranscription"
+  | "selectionEdit"
   | "cancelRecording"
   | "selectPreset1"
   | "selectPreset2"
@@ -278,6 +279,7 @@ const SHORTCUT_TYPE_NAMES: Record<ShortcutType, string> = {
   pushToTalk: "Push to Talk",
   toggleRecording: "ハンズフリーモード",
   pasteLastTranscription: "履歴ペースト",
+  selectionEdit: "スーパーモード",
   cancelRecording: "録音キャンセル",
   selectPreset1: "プリセット1",
   selectPreset2: "プリセット2",

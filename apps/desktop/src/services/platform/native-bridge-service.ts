@@ -25,6 +25,10 @@ import {
   RequestAccessibilityPermissionResult,
   PasteTextParams,
   PasteTextResult,
+  CopySelectionParams,
+  CopySelectionResult,
+  SetCursorParams,
+  SetCursorResult,
   MuteSystemAudioParams,
   MuteSystemAudioResult,
   RestoreSystemAudioParams,
@@ -55,6 +59,14 @@ interface RPCMethods {
   pasteText: {
     params: PasteTextParams;
     result: PasteTextResult;
+  };
+  copySelection: {
+    params: CopySelectionParams;
+    result: CopySelectionResult;
+  };
+  setCursor: {
+    params: SetCursorParams;
+    result: SetCursorResult;
   };
   muteSystemAudio: {
     params: MuteSystemAudioParams;
@@ -373,7 +385,9 @@ export class NativeBridge extends EventEmitter {
               const logData = {
                 method,
                 id,
-                result: resp.result,
+                // 画面の文章（選択範囲や入力欄の前後）を含むので、ログには残さない
+                ...(method !== "getAccessibilityContext" &&
+                  method !== "copySelection" && { result: resp.result }),
                 startedAt: new Date(startTime).toISOString(),
                 completedAt: new Date(completedAt).toISOString(),
                 durationMs: duration,
@@ -432,7 +446,7 @@ export class NativeBridge extends EventEmitter {
    * Refresh the cached accessibility context from the native helper.
    * This is called asynchronously when recording starts.
    */
-  async refreshAccessibilityContext(): Promise<void> {
+  async refreshAccessibilityContext() {
     try {
       const result = await this.call("getAccessibilityContext", {
         editableOnly: false,
@@ -445,7 +459,10 @@ export class NativeBridge extends EventEmitter {
         extractionMethod: result.context?.textSelection?.extractionMethod,
         metricsMs: result.context?.metrics?.totalTimeMs,
       });
+      return result.context;
     } catch (error) {
+      // 読み取れなかったときに、前の録音のときの文脈を使い回さない
+      this.accessibilityContext = null;
       this.logger.error("Failed to refresh accessibility context", {
         error: error instanceof Error ? error.message : String(error),
       });

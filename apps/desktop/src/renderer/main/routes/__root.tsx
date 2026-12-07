@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { api, trpcClient } from "@/trpc/react";
 import { usePresetNotifications } from "@/hooks/usePresetNotifications";
 import { PermissionWarningBanner } from "../components/permission-warning-banner";
+import { UpdateProgressOverlay } from "../components/update-progress-overlay";
 
 // Create a client
 const queryClient = new QueryClient({
@@ -27,6 +28,7 @@ function AppShell() {
     <>
       <PermissionWarningBanner />
       <Outlet />
+      <UpdateProgressOverlay />
       {/* {process.env.NODE_ENV === "development" && (
         <TanStackRouterDevtools position="bottom-right" />
       )} */}

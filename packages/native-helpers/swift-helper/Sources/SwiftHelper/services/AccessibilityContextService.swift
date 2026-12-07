@@ -17,7 +17,7 @@ class AccessibilityContextService {
     /// Get accessibility context using the extraction algorithm
     /// - Parameter editableOnly: Only return text selection if element is editable (default: false per spec)
     /// - Returns: AppContext with all accessibility context, or nil if unavailable
-    static func getAccessibilityContext(editableOnly: Bool = false) -> AppContext? {
+    static func getAccessibilityContext(editableOnly: Bool = false, applicationOnly: Bool = false) -> AppContext? {
         // Start metrics tracking
         let metricsBuilder = ExtractionMetricsBuilder()
 
@@ -37,10 +37,16 @@ class AccessibilityContextService {
         // Build application info (arguments in alphabetical order per generated types)
         let applicationInfo = ApplicationInfo(
             bundleIdentifier: AXHelpers.getBundleIdentifier(pid: pid),
-            name: AXHelpers.getProcessName(pid: pid),
+            name: NSRunningApplication(processIdentifier: pid)?.localizedName ?? AXHelpers.getProcessName(pid: pid),
             pid: Int(pid),
             version: AXHelpers.getApplicationVersion(pid: pid)
         )
+
+        if applicationOnly {
+            return AppContext(application: applicationInfo, focusedElement: nil, metrics: metricsBuilder.build(),
+                              schemaVersion: .the20, textSelection: nil, timestamp: Date().timeIntervalSince1970,
+                              windowInfo: FocusService.getWindowInfo(pid: pid))
+        }
 
         // Get focused element
         var focusedElementInfo: AXElementInfo? = nil

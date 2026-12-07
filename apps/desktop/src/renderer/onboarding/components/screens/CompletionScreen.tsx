@@ -151,7 +151,7 @@ export function CompletionScreen({
               <div className="flex items-start gap-2">
                 <span className="text-sm font-medium text-primary">•</span>
                 <p className="text-sm">
-                  Push to Talkのショートカットを使って文字起こしを開始
+                  音声入力のショートカットを押して話し、もう一度押すと文字起こし
                 </p>
               </div>
               <div className="flex items-start gap-2">

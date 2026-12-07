@@ -29,6 +29,15 @@ export interface LanguageModelCost {
  */
 export const SPEECH_MODEL_COSTS: SpeechModelCost[] = [
   {
+    id: "gpt-transcribe",
+    name: "GPT Transcribe",
+    provider: "openai",
+    costPerHour: 0.27, // $0.0045/min
+    speed: "fast",
+    accuracy: "very-high",
+    description: "高精度・おすすめ",
+  },
+  {
     id: "gpt-4o-mini-transcribe",
     name: "GPT-4o Mini Transcribe",
     provider: "openai",
@@ -62,6 +71,27 @@ export const SPEECH_MODEL_COSTS: SpeechModelCost[] = [
  * Sorted by cost (cheapest first)
  */
 export const LANGUAGE_MODEL_COSTS: LanguageModelCost[] = [
+  // GPT-6 series
+  {
+    id: "gpt-6-luna",
+    name: "GPT-6 Luna",
+    provider: "openai",
+    inputCostPer1M: 0.1,
+    outputCostPer1M: 0.5,
+    speed: "fast",
+    quality: "high",
+    description: "高速・低コスト（おすすめ）",
+  },
+  {
+    id: "gpt-6.1-terra",
+    name: "GPT-6.1 Terra",
+    provider: "openai",
+    inputCostPer1M: 1.0,
+    outputCostPer1M: 5.0,
+    speed: "fast",
+    quality: "high",
+    description: "高品質・自然な文章",
+  },
   // GPT-5 series
   {
     id: "gpt-5-nano",
@@ -81,7 +111,7 @@ export const LANGUAGE_MODEL_COSTS: LanguageModelCost[] = [
     outputCostPer1M: 2.0,
     speed: "fast",
     quality: "high",
-    description: "高速・高品質（おすすめ）",
+    description: "高速・高品質",
   },
   {
     id: "gpt-5",

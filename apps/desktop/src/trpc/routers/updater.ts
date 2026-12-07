@@ -1,7 +1,10 @@
 import { observable } from "@trpc/server/observable";
 import { z } from "zod";
 import { createRouter, procedure } from "../trpc";
-import { UpdateCheckResult } from "../../main/services/auto-updater";
+import {
+  UpdateCheckResult,
+  UpdateProgressState,
+} from "../../main/services/auto-updater";
 
 // Download progress type from electron-updater
 interface DownloadProgress {
@@ -192,6 +195,37 @@ export const updaterRouter = createRouter({
       });
       return false;
     }
+  }),
+
+  // 「今すぐアップデート」を選んだあとの進み具合（あとから開いた画面が現在の状態を知るため）
+  getProgressState: procedure.query(({ ctx }): UpdateProgressState => {
+    return (
+      ctx.serviceManager.getService("autoUpdaterService")?.getProgressState() ?? {
+        phase: "idle",
+        percent: 0,
+      }
+    );
+  }),
+
+  // 進み具合の変化を受け取る
+  onProgressState: procedure.subscription(({ ctx }) => {
+    return observable<UpdateProgressState>((emit) => {
+      const autoUpdaterService =
+        ctx.serviceManager.getService("autoUpdaterService");
+      if (!autoUpdaterService) {
+        throw new Error("Auto-updater service not initialized");
+      }
+
+      const handleProgressState = (state: UpdateProgressState) => {
+        emit.next(state);
+      };
+
+      autoUpdaterService.on("progress-state", handleProgressState);
+
+      return () => {
+        autoUpdaterService?.off("progress-state", handleProgressState);
+      };
+    });
   }),
 
   // Subscribe to download progress updates

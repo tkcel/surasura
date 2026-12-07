@@ -447,7 +447,7 @@ class AccessibilityService {
     }
 
     // Pastes the given text into the active application
-    public func pasteText(transcript: String) -> Bool {
+    public func pasteText(transcript: String, remote: Bool = false, deleteSelection: Bool = false, moveToSelectionEnd: Bool = false) -> Bool {
         logToStderr("[AccessibilityService] Attempting to paste transcript: \(transcript).")
 
         let pasteboard = NSPasteboard.general
@@ -503,6 +503,34 @@ class AccessibilityService {
 
         let loc: CGEventTapLocation = .cgSessionEventTap
 
+        // 遠隔操作アプリ・仮想マシンでは、クリップボードが相手側へ同期されてからキーを送る。
+        // すぐ送ると、相手側では同期前の（古い）クリップボードが貼り付けられる
+        if remote {
+            Thread.sleep(forTimeInterval: REMOTE_PASTE_KEY_DELAY_SECONDS)
+        }
+
+        // 選択範囲の末尾に続きだけを足すとき: 右矢印キーで選択を解除して、カーソルを選択範囲の末尾に置く。
+        // 選択範囲そのものは書き換えないので、メンションやリンクなどの書式がそのまま残る
+        if moveToSelectionEnd,
+            let rightDown = CGEvent(keyboardEventSource: source, virtualKey: 0x7C, keyDown: true),
+            let rightUp = CGEvent(keyboardEventSource: source, virtualKey: 0x7C, keyDown: false)
+        {
+            rightDown.post(tap: loc)
+            rightUp.post(tap: loc)
+            Thread.sleep(forTimeInterval: 0.08)
+        }
+
+        // 選択範囲の上に「リンクで始まる文章」を貼ると、貼り付けずに選択範囲をリンクに変えるアプリがある
+        // （Slack など）。先に選択範囲を消してから貼り付ける
+        if deleteSelection,
+            let delDown = CGEvent(keyboardEventSource: source, virtualKey: 0x33, keyDown: true),
+            let delUp = CGEvent(keyboardEventSource: source, virtualKey: 0x33, keyDown: false)
+        {
+            delDown.post(tap: loc)
+            delUp.post(tap: loc)
+            Thread.sleep(forTimeInterval: 0.08)
+        }
+
         cmdDown!.post(tap: loc)
         vDown!.post(tap: loc)
         vUp!.post(tap: loc)
@@ -512,13 +540,89 @@ class AccessibilityService {
 
         // Restore the original pasteboard content after a short delay
         // to allow the paste action to complete.
-        DispatchQueue.main.asyncAfter(deadline: .now() + PASTE_RESTORE_DELAY_SECONDS) {
+        // 選択範囲を消してから貼るときは、相手のアプリの処理が遅れることがある。貼り付けが終わる前に
+        // クリップボードを戻すと、元の内容（利用者が前にコピーしたもの）が貼られてしまうので、長めに待つ
+        let restoreDelay = remote ? REMOTE_PASTE_RESTORE_DELAY_SECONDS : (deleteSelection || moveToSelectionEnd) ? 1.0 : PASTE_RESTORE_DELAY_SECONDS
+        DispatchQueue.main.asyncAfter(deadline: .now() + restoreDelay) {
             self.restorePasteboard(
                 pasteboard: pasteboard, items: originalPasteboardItems,
                 originalChangeCount: originalChangeCount)
         }
 
         return true
+    }
+
+    /// 手前のアプリで選択されている文章を、コピー操作（⌘C）で読み取る。
+    /// アクセシビリティで選択を読めない場所（ブラウザのページ本文など）のための予備の手段。
+    /// クリップボードは読み取ったあと元に戻す。選択がなければ空文字を返す。
+    public func copySelection() -> String {
+        let pasteboard = NSPasteboard.general
+        let originalItems =
+            pasteboard.pasteboardItems?.compactMap { item -> NSPasteboardItem? in
+                let newItem = NSPasteboardItem()
+                var hasData = false
+                for type in item.types {
+                    if let data = item.data(forType: type) {
+                        newItem.setData(data, forType: type)
+                        hasData = true
+                    }
+                }
+                return hasData ? newItem : nil
+            } ?? []
+        let before = pasteboard.changeCount
+
+        let source = CGEventSource(stateID: .hidSystemState)
+        guard
+            let cmdDown = CGEvent(keyboardEventSource: source, virtualKey: VK_COMMAND, keyDown: true),
+            let cDown = CGEvent(keyboardEventSource: source, virtualKey: VK_C, keyDown: true),
+            let cUp = CGEvent(keyboardEventSource: source, virtualKey: VK_C, keyDown: false),
+            let cmdUp = CGEvent(keyboardEventSource: source, virtualKey: VK_COMMAND, keyDown: false)
+        else { return "" }
+        cmdDown.flags = .maskCommand
+        cDown.flags = .maskCommand
+        cUp.flags = .maskCommand
+        let loc: CGEventTapLocation = .cgSessionEventTap
+        cmdDown.post(tap: loc)
+        cDown.post(tap: loc)
+        cUp.post(tap: loc)
+        cmdUp.post(tap: loc)
+
+        // コピーが終わる（クリップボードが変わる）まで待つ。選択がなければ変わらない
+        let deadline = Date().addingTimeInterval(COPY_SELECTION_TIMEOUT_SECONDS)
+        while pasteboard.changeCount == before && Date() < deadline {
+            Thread.sleep(forTimeInterval: 0.01)
+        }
+        if pasteboard.changeCount == before { return "" }
+
+        // クリップボードの番号は、コピー元が古い中身を消した時点で変わる。新しい中身が書き込まれるのはそのあと。
+        // 番号が変わった直後に読むと空で、続けて元に戻すと、コピー元の書き込みまで失敗させてしまう
+        // （Chrome で、選択しているのに「選択なし」になった）。文字列が入るまで待ってから読む。
+        // 文字列のないコピー（画像など）は、待ち時間が過ぎたら空として扱う
+        var text = ""
+        let settle = Date().addingTimeInterval(COPY_SELECTION_SETTLE_SECONDS)
+        while true {
+            if let copied = pasteboard.string(forType: .string) {
+                text = copied
+                break
+            }
+            if Date() >= settle { break }
+            Thread.sleep(forTimeInterval: 0.01)
+        }
+        // コピー元が残りの形式（HTML など）を書き終えるのを少し待ってから、元に戻す
+        Thread.sleep(forTimeInterval: 0.02)
+
+        // 利用者のクリップボードを元に戻す。
+        // 戻した内容には、クリップボード履歴アプリ向けの「一時的・自動生成」の目印（nspasteboard.org の取り決め）を
+        // 付ける。履歴アプリが変化に気づいたときに見えるのは戻したあとの内容なので、記録の対象から外れる。
+        // （コピーそのものは手前のアプリが行うので、そちらには目印を付けられない。すぐ戻すことで履歴に残りにくくする）
+        pasteboard.clearContents()
+        if let first = originalItems.first {
+            for marker in ["org.nspasteboard.TransientType", "org.nspasteboard.AutoGeneratedType"] {
+                first.setData(Data(), forType: NSPasteboard.PasteboardType(marker))
+            }
+            pasteboard.writeObjects(originalItems)
+        }
+        return text
     }
 
     private func restorePasteboard(

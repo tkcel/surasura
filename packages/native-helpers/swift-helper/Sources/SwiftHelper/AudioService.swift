@@ -34,6 +34,17 @@ class AudioService: NSObject, AVAudioPlayerDelegate {
     func playSound(named soundName: String, completion: (() -> Void)? = nil) {
         logToStderr("[AudioService] playSound called with soundName: \(soundName)")
 
+        // 貼り付け音は、鳴っている音（終了音）が終わってから鳴らす。認識が速いと終了音の
+        // 直後に貼り付けが起き、終了音を打ち切って重なるので、貼り付け音として聞き取れない
+        if soundName == "paste", let playing = audioPlayer, playing.isPlaying {
+            let remaining = max(0, playing.duration - playing.currentTime)
+            logToStderr("[AudioService] Deferring paste sound by \(remaining)s until the current sound ends.")
+            DispatchQueue.main.asyncAfter(deadline: .now() + remaining + 0.02) { [weak self] in
+                self?.playSound(named: soundName, completion: completion)
+            }
+            return
+        }
+
         // Stop any currently playing sound
         if audioPlayer?.isPlaying == true {
             logToStderr(
@@ -73,7 +84,10 @@ class AudioService: NSObject, AVAudioPlayerDelegate {
         do {
             audioPlayer = try AVAudioPlayer(data: soundData)
             audioPlayer?.delegate = self
-            audioPlayer?.volume = 0.5
+            // 効果音は控えめに鳴らす。4つとも同じ大きさで作ってある。
+            // 開始音と貼り付け音は聞き逃しやすいので少し大きくする
+            let volumes: [String: Float] = ["rec-start": 0.28, "paste": 0.2]
+            audioPlayer?.volume = volumes[soundName] ?? 0.15
 
             if audioPlayer?.play() == true {
                 logToStderr("[AudioService] Playing sound: \(soundName).mp3. Delegate will handle completion.")

@@ -237,6 +237,7 @@ export const GetAccessibilityContextParamsSchema = z.object({
    * Default: false
    */
   editableOnly: z.boolean().optional().default(false),
+  applicationOnly: z.boolean().optional(),
 });
 export type GetAccessibilityContextParams = z.infer<
   typeof GetAccessibilityContextParamsSchema

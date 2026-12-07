@@ -31,6 +31,7 @@ namespace WindowsHelper
         public static ShortcutManager Instance => _instance.Value;
 
         private readonly object _lock = new();
+        private HashSet<string> _selectionEditKeys = new();
         private string[] _pushToTalkKeys = Array.Empty<string>();
         private string[] _toggleRecordingKeys = Array.Empty<string>();
 
@@ -57,10 +58,11 @@ namespace WindowsHelper
         /// Update the configured shortcuts.
         /// Called from RpcHandler when setShortcuts RPC is received.
         /// </summary>
-        public void SetShortcuts(string[] pushToTalk, string[] toggleRecording)
+        public void SetShortcuts(string[] pushToTalk, string[] toggleRecording, string[] selectionEdit)
         {
             lock (_lock)
             {
+                _selectionEditKeys = new HashSet<string>(selectionEdit);
                 _pushToTalkKeys = pushToTalk ?? Array.Empty<string>();
                 _toggleRecordingKeys = toggleRecording ?? Array.Empty<string>();
                 LogToStderr($"Shortcuts updated - PTT: [{string.Join(", ", _pushToTalkKeys)}], Toggle: [{string.Join(", ", _toggleRecordingKeys)}]");
@@ -135,7 +137,7 @@ namespace WindowsHelper
             lock (_lock)
             {
                 // Early exit if no shortcuts configured
-                if (_pushToTalkKeys.Length == 0 && _toggleRecordingKeys.Length == 0)
+                if (_pushToTalkKeys.Length == 0 && _toggleRecordingKeys.Length == 0 && _selectionEditKeys.Count == 0)
                 {
                     return false;
                 }
@@ -174,7 +176,7 @@ namespace WindowsHelper
                 var toggleKeys = new HashSet<string>(_toggleRecordingKeys);
                 var toggleMatch = toggleKeys.Count > 0 && toggleKeys.SetEquals(activeKeys);
 
-                return pttMatch || toggleMatch;
+                return pttMatch || toggleMatch || _selectionEditKeys.SetEquals(activeKeys);
             }
         }
     }

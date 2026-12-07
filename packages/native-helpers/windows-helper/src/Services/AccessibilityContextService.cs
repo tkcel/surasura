@@ -14,7 +14,7 @@ namespace WindowsHelper.Services
         /// <summary>
         /// Get accessibility context for the currently focused element.
         /// </summary>
-        public static Context? GetAccessibilityContext(bool editableOnly = false)
+        public static Context? GetAccessibilityContext(bool editableOnly = false, bool applicationOnly = false)
         {
             var metricsBuilder = new MetricsBuilder();
 
@@ -27,6 +27,15 @@ namespace WindowsHelper.Services
 
                 // Get application info
                 var (appInfo, processName) = FocusService.GetApplicationInfo(focusedElement);
+
+                if (applicationOnly)
+                    return new Context
+                    {
+                        SchemaVersion = SchemaVersion.The20,
+                        Application = appInfo,
+                        Timestamp = DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
+                        Metrics = metricsBuilder.Build()
+                    };
 
                 // Find text-capable element (ancestors only, no descendant search)
                 FocusedElement? focusedElementInfo = null;

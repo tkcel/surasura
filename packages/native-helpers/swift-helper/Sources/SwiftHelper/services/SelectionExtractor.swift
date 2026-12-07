@@ -84,6 +84,19 @@ class SelectionExtractor {
             }
         }
 
+        // Focused Text Input Path: 入力欄そのものが本文と選択範囲を持っているなら、それを使う。
+        // Slack などでは子要素（段落）が入力欄全体の選択範囲をそのまま返すため、子要素を先に見ると
+        // 複数段落の選択が先頭の段落だけに切り詰められてしまう。
+        if extractionMethod == .none,
+           let role = AXHelpers.getRole(focusedElement),
+           role == (kAXTextAreaRole as String) || role == (kAXTextFieldRole as String),
+           let result = extractViaSelectedTextRange(element: focusedElement),
+           rangeFits(result.selectionRange, in: focusedElement) {
+            selectedText = result.selectedText
+            selectionRange = result.selectionRange
+            extractionMethod = .selectedTextRange
+        }
+
         // Descendant Text Element Path: When both TextMarker attempts fail
         // Try to find the actual text element inside the container (e.g., in Notion)
         if extractionMethod == .none {
@@ -96,7 +109,9 @@ class SelectionExtractor {
                     selectionRange = textMarkerResult.selectionRange
                     hasMultipleRanges = textMarkerResult.hasMultipleRanges
                     extractionMethod = .textMarkerRange
-                } else if let rangeResult = extractViaSelectedTextRange(element: deepTextElement) {
+                } else if let rangeResult = extractViaSelectedTextRange(element: deepTextElement),
+                          rangeFits(rangeResult.selectionRange, in: deepTextElement) {
+                    // 選択範囲がこの要素の本文に収まるときだけ採用する（収まらないなら別の要素の座標）
                     // TextMarker failed but SelectedTextRange works - use this element
                     // This should give us cleaner content without UI labels
                     extractionElement = deepTextElement
@@ -457,6 +472,16 @@ class SelectionExtractor {
 
     /// Extract selection using standard AXSelectedTextRange
     /// Uses AXStringForRange for text extraction (more reliable for Chromium/Electron per spec)
+    /// 選択範囲が、その要素の本文（AXValue）の中に収まっているか
+    private static func rangeFits(_ range: SelectionRange?, in element: AXUIElement) -> Bool {
+        guard let range = range,
+              let value = AXHelpers.getStringAttribute(element, kAXValueAttribute) else {
+            return false
+        }
+        return range.location >= 0 && range.length >= 0
+            && range.location + range.length <= value.utf16.count
+    }
+
     private static func extractViaSelectedTextRange(element: AXUIElement) -> TextMarkerResult? {
         guard let cfRange = AXHelpers.getSelectedTextRange(element) else {
             return nil

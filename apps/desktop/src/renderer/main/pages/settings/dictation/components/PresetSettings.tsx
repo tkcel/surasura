@@ -257,7 +257,7 @@ export function PresetSettings() {
                           <div className="flex items-center gap-1.5 mt-1 flex-wrap">
                             <span className="inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded-md bg-muted text-muted-foreground">
                               <span className="opacity-60">音声</span>
-                              <span className="font-medium">{preset.speechModelId || "gpt-4o-transcribe"}</span>
+                              <span className="font-medium">{preset.speechModelId || "gpt-transcribe"}</span>
                             </span>
                             <span className="inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded-md bg-muted text-muted-foreground">
                               <span className="opacity-60">整形</span>
@@ -412,7 +412,7 @@ export function PresetSettings() {
               <Label className="text-sm font-medium mb-2 block">文字起こしモデル</Label>
               <Combobox
                 options={SPEECH_MODEL_OPTIONS}
-                value={editSpeechModelId ?? "gpt-4o-transcribe"}
+                value={editSpeechModelId ?? "gpt-transcribe"}
                 onChange={(value) => handleEditSpeechModelIdChange(value as import("@/types/formatter").SpeechModelId)}
                 placeholder="モデルを選択..."
               />

@@ -1,3 +1,9 @@
+import type { GetAccessibilityContextResult } from "@surasura/types";
+import { classifyOpenAIError, notifyOpenAI } from "./openai-error";
+import { getAppSurroundings, getAppTarget, getContextTerms } from "./app-target";
+import { appFormat } from "./app-format";
+import type { SuperModeRequest } from "./selection-edit";
+import { openAISuperCall, runSuperWithFallback, SUPER_MODE_MODEL, SUPER_MODE_MODELS } from "./super-mode";
 import {
   PipelineContext,
   StreamingPipelineContext,
@@ -34,6 +40,7 @@ export class TranscriptionService {
   private transcriptionMutex: Mutex;
   private lastTranscription: string | null = null;
   private formatterCache = new Map<string, OpenAIFormatter>();
+  private formatterKey: string | null = null;
 
   constructor(
     vadService: VADService,
@@ -88,6 +95,11 @@ export class TranscriptionService {
    * Get a cached formatter instance, creating one if necessary
    */
   private getOrCreateFormatter(apiKey: string, modelId: string): OpenAIFormatter {
+    // API キーを入れ直したら、古いキーを抱えたままの整形器は使わない
+    if (this.formatterKey !== apiKey) {
+      this.formatterCache.clear();
+      this.formatterKey = apiKey;
+    }
     const cacheKey = `${modelId}`;
     let formatter = this.formatterCache.get(cacheKey);
 
@@ -140,6 +152,10 @@ export class TranscriptionService {
   async processStreamingChunk(options: {
     sessionId: string;
     audioChunk: Float32Array;
+    /** スーパーモードの録音で、文章を選んでいる（短い頼みごとを聞き取りやすくする） */
+    superMode?: boolean;
+    /** 録音を始めたときのプリセット */
+    preset?: StreamingSession["preset"];
     recordingStartedAt?: number;
   }): Promise<string> {
     const { sessionId, audioChunk, recordingStartedAt } = options;
@@ -192,6 +208,11 @@ export class TranscriptionService {
         session = {
           context: streamingContext,
           transcriptionResults: [],
+          superMode: options.superMode,
+          preset:
+            options.preset === undefined
+              ? await this.settingsService.getActivePreset()
+              : options.preset,
           firstChunkReceivedAt: performance.now(),
           recordingStartedAt: recordingStartedAt,
         };
@@ -213,7 +234,7 @@ export class TranscriptionService {
       const aggregatedTranscription = session.transcriptionResults.join("");
 
       // Get active preset for speech model override
-      const currentPreset = await this.settingsService.getActivePreset();
+      const currentPreset = session.preset;
 
       // Select the appropriate provider
       const provider = await this.selectProvider();
@@ -229,6 +250,7 @@ export class TranscriptionService {
           previousChunk,
           aggregatedTranscription: aggregatedTranscription || undefined,
           language: session.context.sharedData.userPreferences?.language,
+          superMode: session.superMode,
           speechModelOverride: currentPreset?.speechModelId,
         },
       });
@@ -249,6 +271,10 @@ export class TranscriptionService {
         frameSize: audioChunk.length,
         hadTranscription: chunkTranscription.length > 0,
       });
+    } catch (error) {
+      // 途中の区間の失敗は覚えておき、録音が終わったときに利用者に知らせる
+      if (session) session.chunkError = error;
+      throw error;
     } finally {
       // Release transcription mutex - always release even on error
       this.transcriptionMutex.release();
@@ -284,6 +310,12 @@ export class TranscriptionService {
   async finalizeSession(options: {
     sessionId: string;
     audioFilePath?: string;
+    /** スーパーモードの依頼。結果（kind・url・sources）はこのオブジェクトに書き戻す */
+    superMode?: SuperModeRequest;
+    /** 録音を始めたときの入力先（アプリ名、入力欄の前後の文章）。読み取りが済むのを待って使う */
+    contextAtStart?: Promise<GetAccessibilityContextResult["context"] | null | undefined>;
+    /** 録音を始めたときのクリップボード */
+    clipboardText?: string;
     recordingStartedAt?: number;
     recordingStoppedAt?: number;
   }): Promise<string> {
@@ -304,7 +336,7 @@ export class TranscriptionService {
     }
 
     // Get active preset to determine speech model and formatting settings
-    const activePreset = await this.settingsService.getActivePreset();
+    const activePreset = session.preset;
     const presetConfig = await this.settingsService.getPresetConfig();
 
     // Flush provider to get any remaining buffered audio
@@ -327,6 +359,7 @@ export class TranscriptionService {
         aggregatedTranscription: aggregatedTranscription || undefined,
         language: session.context.sharedData.userPreferences?.language,
         formattingEnabled: false,
+        superMode: session.superMode,
         speechModelOverride: activePreset?.speechModelId,
       });
 
@@ -364,6 +397,28 @@ export class TranscriptionService {
         { sessionId, discardedLength: completeTranscription.length },
       );
       completeTranscription = "";
+    }
+
+    // 整形とスーパーモードには、録音を始めたときの入力先を使う。
+    // （最初の音声区間が届いた時点では読み取りが終わっていないことがあり、前の録音の文脈が残っている）
+    if (options.contextAtStart) {
+      const context = await options.contextAtStart.catch(() => undefined);
+      session.context.sharedData.accessibilityContext = context ? { context } : null;
+    }
+    session.clipboardText = options.clipboardText;
+
+    // 途中の区間の認識に失敗していたら、文章が欠けていることを知らせる
+    if (session.chunkError) notifyOpenAI(classifyOpenAIError(session.chunkError));
+
+    // スーパーモード: プリセットの整形は行わず、発話を頼みごととして処理する
+    if (options.superMode) {
+      return this.finalizeSuperMode({
+        sessionId,
+        session,
+        spoken: completeTranscription,
+        request: options.superMode,
+        audioFilePath,
+      });
     }
 
     // Save raw transcription before formatting
@@ -488,6 +543,101 @@ export class TranscriptionService {
   }
 
   /**
+   * スーパーモード: 発話と選択した文章から、書き換え・回答・ページを開く、のどれかを行う。
+   * 結果の本文を返し、動作の種類（kind）などは request に書き戻す。失敗したら例外を投げる。
+   */
+  private async finalizeSuperMode({
+    sessionId,
+    session,
+    spoken,
+    request,
+    audioFilePath,
+  }: {
+    sessionId: string;
+    session: StreamingSession;
+    spoken: string;
+    request: SuperModeRequest;
+    audioFilePath?: string;
+  }): Promise<string> {
+    if (!spoken.trim()) {
+      this.streamingSessions.delete(sessionId);
+      return "";
+    }
+
+    const openaiConfig = await this.settingsService.getOpenAIConfig();
+    if (!openaiConfig?.apiKey) {
+      throw new Error("OpenAI API key is not configured");
+    }
+
+    // 選択範囲のまわりの様子。入力が長くなりすぎないよう短く切る（カーソルに近い側を残す）
+    const context = session.context.sharedData.accessibilityContext?.context;
+    const app = getAppTarget(context);
+    const surroundings = getAppSurroundings(context);
+    const around: Record<string, string> = {
+      ...(surroundings.windowTitle && { ウィンドウ名: surroundings.windowTitle }),
+      ...(surroundings.textBefore?.trim() && {
+        入力欄の直前の文章: surroundings.textBefore.slice(-600),
+      }),
+      ...(surroundings.textAfter?.trim() && {
+        入力欄の直後の文章: surroundings.textAfter.slice(0, 200),
+      }),
+    };
+
+    const startTime = performance.now();
+    const chosen = await this.settingsService.getSuperModeModel();
+    const superModel = (SUPER_MODE_MODELS as readonly string[]).includes(chosen ?? "") ? chosen! : SUPER_MODE_MODEL;
+    const result = await runSuperWithFallback(openAISuperCall(openaiConfig.apiKey), openaiConfig.apiKey, {
+      model: superModel,
+      text: spoken,
+      selected: request.selected,
+      editable: request.editable,
+      appName: app.name,
+      format: appFormat(app.name, app.site),
+      around,
+    });
+    if (!result || result.kind === "none") {
+      throw new Error("Super mode returned no usable result");
+    }
+
+    request.kind = result.kind;
+    request.url = result.url || undefined;
+    request.sources = result.sources;
+
+    logger.transcription.info("Super mode completed", {
+      sessionId,
+      model: superModel,
+      kind: result.kind,
+      hadSelection: Boolean(request.selected.trim()),
+      editable: request.editable,
+      searches: result.searches,
+      rerouted: result.rerouted ?? false,
+      durationMs: Math.round(performance.now() - startTime),
+    });
+
+    await createTranscription({
+      text: result.text,
+      rawText: spoken,
+      language: session.context.sharedData.userPreferences?.language || "ja",
+      duration: session.context.sharedData.audioMetadata?.duration,
+      speechModel: (await this.settingsService.getDefaultSpeechModel()) || "gpt-4o-transcribe",
+      formattingModel: superModel,
+      audioFile: audioFilePath,
+      meta: {
+        sessionId,
+        source: session.context.sharedData.audioMetadata?.source,
+        vocabularySize: session.context.sharedData.vocabulary?.length || 0,
+        presetName: "スーパーモード",
+        presetType: "answering",
+        formattingStatus: "success",
+      },
+    });
+
+    this.streamingSessions.delete(sessionId);
+    this.lastTranscription = result.text;
+    return result.text;
+  }
+
+  /**
    * Get the last successful transcription
    */
   getLastTranscription(): string | null {
@@ -609,6 +759,15 @@ export class TranscriptionService {
       add(to);
     }
 
+    // 画面上の固有名詞らしい語も認識のヒントに入れている。無音のときにそのまま返ってくることが
+    // あるので、同じように捨てる。ただし画面の語を1つだけ話すことは普通にあるので（「Slack」など）、
+    // 画面の語だけで捨てるのは、2語以上が並んでいるときに限る
+    const dictionaryOnly = new Set(candidates);
+    const contextTerms = getContextTerms(session.context.sharedData.accessibilityContext?.context)
+      .map((term) => stripSeparators(term).toLowerCase())
+      .filter((term) => term.length >= 2);
+    for (const term of contextTerms) candidates.add(term);
+
     if (candidates.size === 0) {
       return false;
     }
@@ -623,7 +782,13 @@ export class TranscriptionService {
       remaining = remaining.split(candidate).join("");
     }
 
-    return remaining.length === 0;
+    if (remaining.length !== 0) return false;
+
+    let withoutDictionary = normalized;
+    for (const candidate of [...dictionaryOnly].sort((a, b) => b.length - a.length))
+      withoutDictionary = withoutDictionary.split(candidate).join("");
+    if (!withoutDictionary) return true;
+    return contextTerms.filter((term) => normalized.includes(term)).length >= 2;
   }
 
   /**
@@ -679,12 +844,12 @@ export class TranscriptionService {
     const style = session.context.sharedData.userPreferences?.formattingStyle;
 
     // Get active preset for custom formatting instructions
-    const activePreset = await this.settingsService.getActivePreset();
+    const activePreset = session.preset;
 
     // Get clipboard content for {{clipboard}} template variable
-    let clipboardText: string | undefined;
+    let clipboardText: string | undefined = session.clipboardText;
     try {
-      clipboardText = clipboard.readText();
+      clipboardText ??= clipboard.readText();
     } catch (error) {
       logger.transcription.warn("Failed to read clipboard", { error });
     }
@@ -724,6 +889,9 @@ export class TranscriptionService {
         sessionId,
         error,
       });
+      // 整形されないまま貼り付けられる理由を知らせる（API キーが原因ならその内容、ほかは整形の失敗として）
+      const kind = classifyOpenAIError(error);
+      notifyOpenAI(kind === "api_error" ? "api_formatting_failed" : kind);
       return null;
     }
   }

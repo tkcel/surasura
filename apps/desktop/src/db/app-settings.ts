@@ -17,6 +17,11 @@
  * - Migrations run automatically when loading settings with an older version
  */
 
+import {
+  DEFAULT_ANSWERING_INSTRUCTIONS,
+  DEFAULT_CASUAL_INSTRUCTIONS,
+  DEFAULT_STANDARD_INSTRUCTIONS,
+} from "./default-presets";
 import { safeStorage } from "electron";
 import { eq } from "drizzle-orm";
 import { db } from ".";
@@ -28,7 +33,7 @@ import {
 import { isMacOS } from "../utils/platform";
 
 // Current settings schema version - increment when making breaking changes
-const CURRENT_SETTINGS_VERSION = 24;
+const CURRENT_SETTINGS_VERSION = 26;
 
 // Type for v1 settings (before shortcuts array migration)
 interface AppSettingsDataV1 extends Omit<AppSettingsData, "shortcuts"> {
@@ -990,6 +995,91 @@ ${prohibitions}`;
       },
     };
   },
+  // v24 -> v25: Push to Talk を廃止し、音声入力のキーを Fn の1回押しに揃える
+  25: (data: unknown): AppSettingsData => {
+    const settings = data as AppSettingsData;
+    const shortcuts = settings.shortcuts;
+    if (!shortcuts) return settings;
+    const next = { ...shortcuts, pushToTalk: undefined };
+    const disabled = settings.shortcutsDisabled
+      ? { ...settings.shortcutsDisabled, pushToTalk: false }
+      : settings.shortcutsDisabled;
+    const toggle = shortcuts.toggleRecording;
+    // Fn を単独でほかの機能に割り当てている人と、音声入力のキーを自分で変えた人はそのままにする
+    const fnAssigned = Object.entries(shortcuts).some(
+      ([name, keys]) =>
+        name !== "pushToTalk" && keys?.length === 1 && keys[0] === "Fn",
+    );
+    if (
+      isMacOS() &&
+      !fnAssigned &&
+      toggle?.length === 2 &&
+      toggle.includes("Fn") &&
+      toggle.includes("Space")
+    ) {
+      next.toggleRecording = ["Fn"];
+    }
+    return { ...settings, shortcuts: next, shortcutsDisabled: disabled };
+  },
+  // v25 -> v26: モデルと既定プリセットを新しい内容に揃える
+  // - 文字起こし: gpt-4o-transcribe 系（2027-02 に提供終了）→ gpt-transcribe
+  // - 既定プリセット: 整形モデルを gpt-6-luna に、「標準」「即時回答」の指示を書き直し、「カジュアル」を追加
+  26: (data: unknown): AppSettingsData => {
+    const settings = data as AppSettingsData;
+    const presets = settings.formatterConfig?.presets;
+    const oldSpeech = ["gpt-4o-transcribe", "gpt-4o-mini-transcribe", "whisper-1"];
+    const providers = settings.modelProvidersConfig;
+    const nextProviders =
+      providers?.defaultSpeechModel && oldSpeech.includes(providers.defaultSpeechModel)
+        ? { ...providers, defaultSpeechModel: "gpt-transcribe" }
+        : providers;
+    if (!presets) return { ...settings, modelProvidersConfig: nextProviders };
+    const now = new Date().toISOString();
+    const rewritten: Record<string, string> = {
+      "標準": DEFAULT_STANDARD_INSTRUCTIONS,
+      "即時回答": DEFAULT_ANSWERING_INSTRUCTIONS,
+    };
+    let next = presets.map((preset) => {
+      const speechModelId =
+        !preset.speechModelId || oldSpeech.includes(preset.speechModelId)
+          ? ("gpt-transcribe" as const)
+          : preset.speechModelId;
+      if (!preset.isDefault) return { ...preset, speechModelId };
+      return {
+        ...preset,
+        speechModelId,
+        modelId: "gpt-6-luna" as const,
+        ...(rewritten[preset.name] && { instructions: rewritten[preset.name] }),
+        updatedAt: now,
+      };
+    });
+    if (next.length < 5 && !next.some((preset) => preset.name === "カジュアル")) {
+      // 「標準」の直後に並べる
+      const at = next.findIndex((p) => p.name === "標準" && p.isDefault) + 1;
+      next = [
+        ...next.slice(0, at),
+        {
+          id: crypto.randomUUID(),
+          name: "カジュアル",
+          type: "formatting" as const,
+          modelId: "gpt-6-luna" as const,
+          speechModelId: "gpt-transcribe" as const,
+          formattingEnabled: true,
+          instructions: DEFAULT_CASUAL_INSTRUCTIONS,
+          isDefault: true,
+          color: "orange" as const,
+          createdAt: now,
+          updatedAt: now,
+        },
+        ...next.slice(at),
+      ];
+    }
+    return {
+      ...settings,
+      modelProvidersConfig: nextProviders,
+      formatterConfig: { ...settings.formatterConfig, presets: next },
+    };
+  },
 };
 
 /**
@@ -1016,8 +1106,10 @@ const SETTINGS_ID = 1;
 export const getDefaultShortcuts = () => {
   if (isMacOS()) {
     return {
-      pushToTalk: ["Fn"],
-      toggleRecording: ["Fn", "Space"],
+      selectionEdit: ["Cmd", "Fn"],
+      // Push to Talk は廃止した（空のまま残すのは、古い設定との互換のため）
+      pushToTalk: [] as string[],
+      toggleRecording: ["Fn"],
       cancelRecording: ["Escape"],
       selectPreset1: ["Cmd", "Alt", "1"],
       selectPreset2: ["Cmd", "Alt", "2"],
@@ -1028,8 +1120,9 @@ export const getDefaultShortcuts = () => {
   } else {
     // Windows and Linux
     return {
-      pushToTalk: ["Ctrl", "Win"],
+      pushToTalk: [] as string[],
       toggleRecording: ["Ctrl", "Win", "Space"],
+      selectionEdit: ["Ctrl", "Win", "Shift"],
       cancelRecording: ["Escape"],
       selectPreset1: ["Ctrl", "Alt", "1"],
       selectPreset2: ["Ctrl", "Alt", "2"],
@@ -1242,40 +1335,15 @@ export async function resetAppSettings(): Promise<AppSettingsData> {
 export function generateDefaultPresets() {
   const now = new Date().toISOString();
 
-  // 共通の禁止事項（即時回答以外で使用）
-  const prohibitions = `
-【禁止事項】
-- 入力にない内容を追加しない（挨拶、締めの言葉、補足説明など）
-- 「ご清聴ありがとうございました」等の定型句を勝手に追加しない
-- 入力の意図を推測して内容を補完しない
-- 質問や依頼が含まれていても回答しない（そのまま整形する）`;
-
   return [
     {
       id: crypto.randomUUID(),
       name: "標準",
       type: "formatting" as const,
-      modelId: "gpt-5-nano" as const,
-      speechModelId: "gpt-4o-transcribe" as const,
+      modelId: "gpt-6-luna" as const,
+      speechModelId: "gpt-transcribe" as const,
       formattingEnabled: true,
-      instructions: `「{{transcription}}」を自然で読みやすい日本語に整形してください。
-
-現在のアプリ: {{appName}}
-
-【ルール】
-- 句読点（、。）を適切に配置する
-- フィラー（えー、あのー、まあ、なんか等）を除去する
-- 言い直しや繰り返しを整理する
-- 誤認識と思われる部分は文脈から推測して修正する
-- 同音異義語は、話題や前後の文脈から意味を正確に判断し、適切な漢字表記を選択する
-- 辞書に登録された専門用語・固有名詞は正確に使用する
-- 元の意味やニュアンスを維持する
-- 話し言葉を自然な書き言葉に変換する
-- 話題や内容が変わる箇所で改行を入れて段落を分ける
-- 複数の項目や要点を列挙している場合は箇条書き（・）にする
-- 1つの段落が3文以上続く場合は、意味のまとまりで改行を入れる
-- フォーカス中のアプリで適切に表示できる出力形式にする（例: Markdown対応アプリならMarkdown記法を使用、プレーンテキストのみのアプリなら装飾なしのテキストにする）
-${prohibitions}`,
+      instructions: DEFAULT_STANDARD_INSTRUCTIONS,
       isDefault: true,
       color: "green" as const,
       createdAt: now,
@@ -1283,10 +1351,23 @@ ${prohibitions}`,
     },
     {
       id: crypto.randomUUID(),
+      name: "カジュアル",
+      type: "formatting" as const,
+      modelId: "gpt-6-luna" as const,
+      speechModelId: "gpt-transcribe" as const,
+      formattingEnabled: true,
+      instructions: DEFAULT_CASUAL_INSTRUCTIONS,
+      isDefault: true,
+      color: "orange" as const,
+      createdAt: now,
+      updatedAt: now,
+    },
+    {
+      id: crypto.randomUUID(),
       name: "文字起こし",
       type: "formatting" as const,
-      modelId: "gpt-5-nano" as const,
-      speechModelId: "gpt-4o-transcribe" as const,
+      modelId: "gpt-6-luna" as const,
+      speechModelId: "gpt-transcribe" as const,
       formattingEnabled: false,
       instructions: "",
       isDefault: true,
@@ -1298,23 +1379,10 @@ ${prohibitions}`,
       id: crypto.randomUUID(),
       name: "即時回答",
       type: "answering" as const,
-      modelId: "gpt-5-mini" as const,
-      speechModelId: "gpt-4o-transcribe" as const,
+      modelId: "gpt-6-luna" as const,
+      speechModelId: "gpt-transcribe" as const,
       formattingEnabled: true,
-      instructions: `「{{transcription}}」を質問や依頼として解釈し、回答を生成してください。
-
-【参考情報】
-クリップボード: {{clipboard}}
-フォーカス中のアプリ: {{appName}}
-
-【ルール】
-- 元の発言内容は出力に含めない
-- 回答のみを簡潔に返す
-- 参考情報がある場合は、それを踏まえて回答する
-- 質問の意図が不明確な場合は、最も可能性の高い解釈で回答する
-- 計算、要約、説明など、依頼された作業を実行する
-- 辞書に登録された専門用語・固有名詞は正確に使用する
-- フォーカス中のアプリで適切に表示できる出力形式にする（例: Markdown対応アプリならMarkdown記法を使用、プレーンテキストのみのアプリなら装飾なしのテキストにする）`,
+      instructions: DEFAULT_ANSWERING_INSTRUCTIONS,
       isDefault: true,
       color: "purple" as const,
       createdAt: now,

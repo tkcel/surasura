@@ -1,4 +1,6 @@
 import { observable } from "@trpc/server/observable";
+import { clipboard, shell } from "electron";
+import { z } from "zod";
 import { createRouter, procedure } from "../trpc";
 import { v4 as uuid } from "uuid";
 import type { RecordingState } from "../../types/recording";
@@ -138,6 +140,51 @@ export const recordingRouter = createRouter({
       };
     });
   }),
+
+  // スーパーモードの答え（質問への回答、開いたページの説明）。ウィジェットのカードに表示する
+  // eslint-disable-next-line deprecation/deprecation
+  superResult: procedure.subscription(({ ctx }) => {
+    return observable<{ kind: "answer" | "open"; text: string; sources?: { title: string; url: string }[] }>((emit) => {
+      const recordingManager =
+        ctx.serviceManager.getService("recordingManager");
+      if (!recordingManager) {
+        throw new Error("Recording manager not available");
+      }
+
+      const handler = (result: { kind: "answer" | "open"; text: string; sources?: { title: string; url: string }[] }) => {
+        emit.next(result);
+      };
+
+      recordingManager.on("super-result", handler);
+
+      return () => {
+        recordingManager.off("super-result", handler);
+      };
+    });
+  }),
+
+  // カードの「コピー」。ウィジェットはフォーカスを持たないので、メインプロセスでコピーする
+  copyText: procedure
+    .input(z.object({ text: z.string().max(40000) }))
+    .mutation(({ input }) => {
+      clipboard.writeText(input.text);
+      return { success: true };
+    }),
+
+  // カードの参照元を開く。https のページだけを、既定のブラウザで開く
+  openSource: procedure
+    .input(z.object({ url: z.string().max(2000) }))
+    .mutation(async ({ input }) => {
+      let url: URL;
+      try {
+        url = new URL(input.url);
+      } catch {
+        return { success: false };
+      }
+      if (url.protocol !== "https:" || url.username || url.password) return { success: false };
+      await shell.openExternal(url.href);
+      return { success: true };
+    }),
 
   // Widget notification subscription
   widgetNotifications: procedure.subscription(({ ctx }) => {

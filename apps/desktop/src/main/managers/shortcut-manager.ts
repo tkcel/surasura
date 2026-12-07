@@ -27,6 +27,7 @@ interface ShortcutConfig {
   pushToTalk: string[];
   toggleRecording: string[];
   pasteLastTranscription: string[];
+  selectionEdit: string[];
   cancelRecording: string[];
   selectPreset1: string[];
   selectPreset2: string[];
@@ -45,6 +46,7 @@ export class ShortcutManager extends EventEmitter {
     pushToTalk: [],
     toggleRecording: [],
     pasteLastTranscription: [],
+    selectionEdit: [],
     cancelRecording: [],
     selectPreset1: [],
     selectPreset2: [],
@@ -58,6 +60,7 @@ export class ShortcutManager extends EventEmitter {
     pushToTalk: false,
     toggleRecording: false,
     pasteLastTranscription: false,
+    selectionEdit: false,
     cancelRecording: false,
     selectPreset1: false,
     selectPreset2: false,
@@ -68,8 +71,11 @@ export class ShortcutManager extends EventEmitter {
   private settingsService: SettingsService;
   private nativeBridge: NativeBridge | null = null;
   private isRecordingShortcut: boolean = false;
+  private waitForAssignmentRelease = false;
 
   // PTT state tracking with debounce
+  private previousKeys: string[] = [];
+  private tapAction: "selection-edit-triggered" | "toggle-recording-triggered" | null = null;
   private lastEmittedPTTState: boolean = false;
   private pttReleaseDebounceTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -82,6 +88,7 @@ export class ShortcutManager extends EventEmitter {
     this.nativeBridge = nativeBridge;
     await this.loadShortcuts();
     this.syncShortcutsToNative(); // fire-and-forget
+    nativeBridge?.on("ready", () => void this.syncShortcutsToNative());
     this.setupEventListeners();
   }
 
@@ -89,7 +96,8 @@ export class ShortcutManager extends EventEmitter {
     try {
       const shortcuts = await this.settingsService.getShortcuts();
       const disabled = await this.settingsService.getShortcutsDisabled();
-      this.shortcuts = shortcuts;
+      // Push to Talk は廃止した。古い設定に残っていても使わない
+      this.shortcuts = { ...shortcuts, pushToTalk: [] };
       this.disabled = disabled;
       log.info("Shortcuts loaded", { shortcuts, disabled });
     } catch (error) {
@@ -119,6 +127,8 @@ export class ShortcutManager extends EventEmitter {
         pasteLastTranscription: this.disabled.pasteLastTranscription
           ? []
           : this.shortcuts.pasteLastTranscription,
+        selectionEdit: !this.disabled.selectionEdit
+          ? this.shortcuts.selectionEdit : [],
         cancelRecording: this.disabled.cancelRecording
           ? []
           : this.shortcuts.cancelRecording,
@@ -142,6 +152,9 @@ export class ShortcutManager extends EventEmitter {
     type: ShortcutType,
     keys: string[],
   ): Promise<ValidationResult> {
+    if (type === "pushToTalk" && keys.length > 0) {
+      return { valid: false, error: "Push to Talk は廃止されました。音声入力のキーを使ってください" };
+    }
     // Get the other shortcut for PTT/toggle cross-validation (subset warning)
     const otherShortcut =
       type === "pushToTalk"
@@ -202,7 +215,10 @@ export class ShortcutManager extends EventEmitter {
   }
 
   setIsRecordingShortcut(isRecording: boolean) {
+    this.tapAction = null;
+    this.previousKeys = [];
     this.isRecordingShortcut = isRecording;
+    this.waitForAssignmentRelease = !isRecording && this.activeKeys.size > 0;
     log.info("Shortcut recording state changed", { isRecording });
   }
 
@@ -292,11 +308,40 @@ export class ShortcutManager extends EventEmitter {
     return Array.from(this.activeKeys.keys());
   }
 
+  // Commit on release so Fn can be tapped alone or used as part of Cmd+Fn.
+  private checkRecordingTap() {
+    const previous = this.previousKeys;
+    const keys = this.getActiveKeys();
+    const added = keys.some(key => !previous.includes(key));
+    const released = previous.some(key => !this.activeKeys.has(key));
+    this.previousKeys = keys;
+    if (!added && !released) return; // key repeat
+
+    const action = this.tapAction;
+    this.tapAction = null;
+    if (released && !added && action) this.emit(action);
+    if (!added || released) return;
+
+    const edit = this.shortcuts.selectionEdit;
+    if (!this.disabled.selectionEdit && edit.length === keys.length && edit.every(key => this.activeKeys.has(key))) {
+      this.tapAction = "selection-edit-triggered";
+    } else if (this.isToggleRecordingShortcutPressed()) {
+      this.tapAction = "toggle-recording-triggered";
+    }
+  }
+
   private checkShortcuts() {
     // Skip shortcut detection when recording shortcuts
     if (this.isRecordingShortcut) {
       return;
     }
+
+    if (this.waitForAssignmentRelease) {
+      this.waitForAssignmentRelease = this.activeKeys.size > 0;
+      return;
+    }
+
+    this.checkRecordingTap();
 
     // Check PTT shortcut with debounced release
     const isPTTPressed = this.isPTTShortcutPressed();
@@ -322,11 +367,6 @@ export class ShortcutManager extends EventEmitter {
           }
         }, PTT_RELEASE_DEBOUNCE_MS);
       }
-    }
-
-    // Check toggle recording shortcut
-    if (this.isToggleRecordingShortcutPressed()) {
-      this.emit("toggle-recording-triggered");
     }
 
     // Check paste last transcription shortcut

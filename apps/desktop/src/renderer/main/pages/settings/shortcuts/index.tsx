@@ -5,11 +5,13 @@ import { ShortcutInput } from "@/components/shortcut-input";
 import { Separator } from "@/components/ui/separator";
 import { api } from "@/trpc/react";
 import { toast } from "sonner";
+import { SuperModeModelSetting } from "./SuperModeModelSetting";
 
 type ShortcutType =
   | "pushToTalk"
   | "toggleRecording"
   | "pasteLastTranscription"
+  | "selectionEdit"
   | "cancelRecording"
   | "selectPreset1"
   | "selectPreset2"
@@ -22,6 +24,7 @@ const SHORTCUT_NAMES: Record<ShortcutType, string> = {
   pushToTalk: "Push to Talk",
   toggleRecording: "録音切り替え",
   pasteLastTranscription: "履歴ペースト",
+  selectionEdit: "スーパーモード",
   cancelRecording: "録音キャンセル",
   selectPreset1: "プリセット1",
   selectPreset2: "プリセット2",
@@ -61,7 +64,9 @@ function ResetToDefaultLink({
 }
 
 export function ShortcutsSettingsPage() {
-  const [pushToTalkShortcut, setPushToTalkShortcut] = useState<string[]>([]);
+  const [selectionEditShortcut, setSelectionEditShortcut] = useState<string[]>(
+    [],
+  );
   const [toggleRecordingShortcut, setToggleRecordingShortcut] = useState<
     string[]
   >([]);
@@ -92,6 +97,7 @@ export function ShortcutsSettingsPage() {
       pushToTalk: false,
       toggleRecording: false,
       pasteLastTranscription: false,
+      selectionEdit: false,
       cancelRecording: false,
       selectPreset1: false,
       selectPreset2: false,
@@ -135,9 +141,10 @@ export function ShortcutsSettingsPage() {
     onSuccess: (data, variables) => {
       // Update local state on success
       const setters: Record<ShortcutType, (v: string[]) => void> = {
-        pushToTalk: setPushToTalkShortcut,
+        pushToTalk: () => {}, // 廃止（型の互換のためだけに残す）
         toggleRecording: setToggleRecordingShortcut,
         pasteLastTranscription: setPasteLastTranscriptionShortcut,
+        selectionEdit: setSelectionEditShortcut,
         cancelRecording: setCancelRecordingShortcut,
         selectPreset1: setSelectPreset1Shortcut,
         selectPreset2: setSelectPreset2Shortcut,
@@ -177,7 +184,7 @@ export function ShortcutsSettingsPage() {
   // Load shortcuts when query data is available
   useEffect(() => {
     if (shortcutsQuery.data) {
-      setPushToTalkShortcut(shortcutsQuery.data.pushToTalk);
+      setSelectionEditShortcut(shortcutsQuery.data.selectionEdit);
       setToggleRecordingShortcut(shortcutsQuery.data.toggleRecording);
       setPasteLastTranscriptionShortcut(
         shortcutsQuery.data.pasteLastTranscription,
@@ -197,13 +204,6 @@ export function ShortcutsSettingsPage() {
       setDisabledMap(shortcutsDisabledQuery.data);
     }
   }, [shortcutsDisabledQuery.data]);
-
-  const handlePushToTalkChange = (shortcut: string[]) => {
-    setShortcutMutation.mutate({
-      type: "pushToTalk",
-      shortcut: shortcut,
-    });
-  };
 
   const handleToggleRecordingChange = (shortcut: string[]) => {
     setShortcutMutation.mutate({
@@ -261,32 +261,38 @@ export function ShortcutsSettingsPage() {
               <div className="flex flex-col md:flex-row md:justify-between gap-4">
                 <div>
                   <Label className="text-base font-semibold text-foreground">
-                    Push to Talk
+                    スーパーモード
                   </Label>
                   <p className="text-xs text-muted-foreground mt-1 max-w-md">
-                    キーを押している間、音声入力を行います
+                    キーを1回押して離してから話し、もう一度押す（または音声入力のキーを押す）と終わります。文章を選んで「短くして」と頼むと書き換え、質問すると答えを表示します。何も選ばずに質問すると、ウェブを調べて答えたり、検索結果のページを開いたりします
                   </p>
                 </div>
                 <div className="flex flex-col items-end gap-3 min-w-[200px]">
                   <ShortcutInput
-                    value={pushToTalkShortcut}
-                    onChange={handlePushToTalkChange}
-                    isRecordingShortcut={recordingShortcut === "pushToTalk"}
-                    onRecordingShortcutChange={(recording) =>
-                      setRecordingShortcut(recording ? "pushToTalk" : null)
+                    value={selectionEditShortcut}
+                    onChange={(shortcut) =>
+                      setShortcutMutation.mutate({
+                        type: "selectionEdit",
+                        shortcut,
+                      })
                     }
-                    disabled={disabledMap.pushToTalk}
+                    isRecordingShortcut={recordingShortcut === "selectionEdit"}
+                    onRecordingShortcutChange={(recording) =>
+                      setRecordingShortcut(recording ? "selectionEdit" : null)
+                    }
+                    disabled={disabledMap.selectionEdit}
                     onDisabledChange={(d) =>
-                      handleDisabledChange("pushToTalk", d)
+                      handleDisabledChange("selectionEdit", d)
                     }
                   />
                   <ResetToDefaultLink
-                    currentValue={pushToTalkShortcut}
-                    defaultValue={defaults?.pushToTalk}
-                    onReset={() => handleResetSingleShortcut("pushToTalk")}
+                    currentValue={selectionEditShortcut}
+                    defaultValue={defaults?.selectionEdit}
+                    onReset={() => handleResetSingleShortcut("selectionEdit")}
                   />
                 </div>
               </div>
+              <SuperModeModelSetting />
               <Separator className="mt-8" />
             </div>
 
@@ -297,7 +303,7 @@ export function ShortcutsSettingsPage() {
                     ハンズフリーモード
                   </Label>
                   <p className="text-xs text-muted-foreground mt-1 max-w-md">
-                    1回押すと音声入力を開始し、もう1回押すと停止します
+                    キーを1回押して離すと音声入力を開始し、もう1回押すと停止します
                   </p>
                 </div>
                 <div className="flex flex-col items-end gap-3 min-w-[200px]">

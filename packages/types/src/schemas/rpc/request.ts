@@ -10,6 +10,8 @@ const RPCMethodNameSchema = z.union([
   z.literal("getAccessibilityStatus"),
   z.literal("requestAccessibilityPermission"),
   z.literal("pasteText"),
+  z.literal("copySelection"),
+  z.literal("setCursor"),
   z.literal("muteSystemAudio"),
   z.literal("restoreSystemAudio"),
   z.literal("setShortcuts"),

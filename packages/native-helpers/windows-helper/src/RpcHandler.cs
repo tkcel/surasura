@@ -209,7 +209,7 @@ namespace WindowsHelper
             }
 
             var editableOnly = parameters?.EditableOnly ?? false;
-            var context = await Task.Run(() => accessibilityService.GetAccessibilityContext(editableOnly));
+            var context = await Task.Run(() => accessibilityService.GetAccessibilityContext(editableOnly, parameters?.ApplicationOnly ?? false));
 
             return new RpcResponse
             {
@@ -303,6 +303,7 @@ namespace WindowsHelper
 
             // Parse playSound param (default true)
             var shouldPlaySound = true;
+            var shouldMute = true;
             if (request.Params != null)
             {
                 try
@@ -312,6 +313,11 @@ namespace WindowsHelper
                     if (doc.RootElement.TryGetProperty("playSound", out var playSoundProp))
                     {
                         shouldPlaySound = playSoundProp.GetBoolean();
+                    }
+                    // mute が false のときは消音せず、開始音だけ鳴らす
+                    if (doc.RootElement.TryGetProperty("mute", out var muteProp))
+                    {
+                        shouldMute = muteProp.GetBoolean();
                     }
                 }
                 catch (Exception ex)
@@ -323,7 +329,7 @@ namespace WindowsHelper
             if (!shouldPlaySound)
             {
                 // Skip sound, just mute
-                var success = audioService.MuteSystemAudio();
+                var success = !shouldMute || audioService.MuteSystemAudio();
                 return new RpcResponse
                 {
                     Id = request.Id.ToString(),
@@ -341,7 +347,7 @@ namespace WindowsHelper
             audioCompletionHandler = (id) =>
             {
                 LogToStderr($"rec-start.mp3 finished playing. Proceeding to mute system audio. ID: {id}");
-                var success = audioService.MuteSystemAudio();
+                var success = !shouldMute || audioService.MuteSystemAudio();
                 var response = new RpcResponse
                 {
                     Id = id,
@@ -438,7 +444,8 @@ namespace WindowsHelper
 
                 ShortcutManager.Instance.SetShortcuts(
                     setShortcutsParams.PushToTalk?.ToArray() ?? Array.Empty<string>(),
-                    setShortcutsParams.ToggleRecording?.ToArray() ?? Array.Empty<string>()
+                    setShortcutsParams.ToggleRecording?.ToArray() ?? Array.Empty<string>(),
+                    setShortcutsParams.SelectionEdit?.ToArray() ?? Array.Empty<string>()
                 );
 
                 return new RpcResponse

@@ -18,6 +18,7 @@ export interface ShortcutsConfig {
   pushToTalk: string[];
   toggleRecording: string[];
   pasteLastTranscription: string[];
+  selectionEdit: string[];
   cancelRecording: string[];
   selectPreset1: string[];
   selectPreset2: string[];
@@ -35,6 +36,7 @@ const SHORTCUT_KEYS: ShortcutKey[] = [
   "pushToTalk",
   "toggleRecording",
   "pasteLastTranscription",
+  "selectionEdit",
   "cancelRecording",
   "selectPreset1",
   "selectPreset2",
@@ -47,6 +49,8 @@ export interface AppPreferences {
   launchAtLogin: boolean;
   minimizeToTray: boolean;
   soundEnabled: boolean;
+  /** 録音している間、Mac や PC のほかの音（音楽、動画、ミーティングの相手の声など）を消すか */
+  muteWhileRecording: boolean;
   autoPasteEnabled: boolean;
 }
 
@@ -158,6 +162,8 @@ export class SettingsService extends EventEmitter {
     recordingSettings: AppSettingsData["recording"],
   ): Promise<void> {
     await updateSettingsSection("recording", recordingSettings);
+    // マイクの選択などを、開いている画面とメニューバーに反映させる
+    this.emit("recording-changed", recordingSettings);
   }
 
   /**
@@ -184,8 +190,17 @@ export class SettingsService extends EventEmitter {
     const shortcuts = await getSettingsSection("shortcuts");
     const defaults = getDefaultShortcuts();
 
+    // スーパーモードの既定のキーを、すでに別の機能に割り当てている人には、既定を押し付けない
+    const editDefaultInUse = Object.entries(shortcuts ?? {}).some(
+      ([name, keys]) =>
+        name !== "selectionEdit" &&
+        keys?.length === defaults.selectionEdit.length &&
+        defaults.selectionEdit.every((key) => keys.includes(key)),
+    );
+
     return {
-      pushToTalk: shortcuts?.pushToTalk ?? defaults.pushToTalk ?? [],
+      // Push to Talk は廃止した
+      pushToTalk: [],
       toggleRecording:
         shortcuts?.toggleRecording ?? defaults.toggleRecording ?? [],
       pasteLastTranscription: shortcuts?.pasteLastTranscription ?? [
@@ -193,6 +208,9 @@ export class SettingsService extends EventEmitter {
         "Cmd",
         "V",
       ],
+      selectionEdit:
+        shortcuts?.selectionEdit ??
+        (editDefaultInUse ? [] : defaults.selectionEdit),
       cancelRecording: shortcuts?.cancelRecording ??
         defaults.cancelRecording ?? ["Escape"],
       selectPreset1: shortcuts?.selectPreset1 ?? defaults.selectPreset1 ?? [],
@@ -218,6 +236,7 @@ export class SettingsService extends EventEmitter {
       pasteLastTranscription: shortcuts.pasteLastTranscription?.length
         ? shortcuts.pasteLastTranscription
         : undefined,
+      selectionEdit: shortcuts.selectionEdit,
       cancelRecording: shortcuts.cancelRecording?.length
         ? shortcuts.cancelRecording
         : undefined,
@@ -379,6 +398,17 @@ export class SettingsService extends EventEmitter {
     });
   }
 
+  /** スーパーモードで使うモデル（未設定なら undefined = 既定） */
+  async getSuperModeModel(): Promise<string | undefined> {
+    const config = await this.getModelProvidersConfig();
+    return config?.superModeModel;
+  }
+
+  async setSuperModeModel(modelId: string): Promise<void> {
+    const currentConfig = await this.getModelProvidersConfig();
+    await this.setModelProvidersConfig({ ...currentConfig, superModeModel: modelId });
+  }
+
   /**
    * Get default language model
    */
@@ -407,6 +437,7 @@ export class SettingsService extends EventEmitter {
       launchAtLogin: preferences?.launchAtLogin ?? true,
       minimizeToTray: preferences?.minimizeToTray ?? true,
       soundEnabled: preferences?.soundEnabled ?? true,
+      muteWhileRecording: preferences?.muteWhileRecording ?? true,
       autoPasteEnabled: preferences?.autoPasteEnabled ?? true,
     };
   }
@@ -485,8 +516,8 @@ export class SettingsService extends EventEmitter {
       throw new Error("Preset name must be 20 characters or less");
     }
 
-    if (preset.instructions.length > 1000) {
-      throw new Error("Instructions must be 1000 characters or less");
+    if (preset.instructions.length > 2000) {
+      throw new Error("Instructions must be 2000 characters or less");
     }
 
     const now = new Date().toISOString();
@@ -530,9 +561,9 @@ export class SettingsService extends EventEmitter {
 
     if (
       updates.instructions !== undefined &&
-      updates.instructions.length > 1000
+      updates.instructions.length > 2000
     ) {
-      throw new Error("Instructions must be 1000 characters or less");
+      throw new Error("Instructions must be 2000 characters or less");
     }
 
     const updatedPreset: FormatPreset = {

@@ -1,7 +1,12 @@
 import { useMemo, useCallback, useState, useEffect } from "react";
+import {
+  DEFAULT_ANSWERING_INSTRUCTIONS,
+  DEFAULT_CASUAL_INSTRUCTIONS,
+  DEFAULT_STANDARD_INSTRUCTIONS,
+} from "../../../../../../db/default-presets";
 import { api } from "@/trpc/react";
 import { toast } from "sonner";
-import type { FormatPreset, PresetColorId, PresetTypeId, SpeechModelId } from "@/types/formatter";
+import type { FormatPreset, FormatterModelId, PresetColorId, PresetTypeId, SpeechModelId } from "@/types/formatter";
 
 import type { ComboboxOption } from "@/components/ui/combobox";
 import {
@@ -30,7 +35,7 @@ function preserveScrollPosition(action: () => void) {
 
 const MAX_PRESETS = 5;
 const MAX_NAME_LENGTH = 20;
-const MAX_INSTRUCTIONS_LENGTH = 1000;
+const MAX_INSTRUCTIONS_LENGTH = 2000;
 
 // タイプ別のデフォルト指示文
 const DEFAULT_INSTRUCTIONS_BY_TYPE: Record<PresetTypeId, string> = {
@@ -64,65 +69,35 @@ const DEFAULT_INSTRUCTIONS_BY_TYPE: Record<PresetTypeId, string> = {
 };
 
 // 共通の禁止事項（app-settings.ts の prohibitions と同じ、即時回答以外で使用）
-const PROHIBITIONS = `
-【禁止事項】
-- 入力にない内容を追加しない（挨拶、締めの言葉、補足説明など）
-- 「ご清聴ありがとうございました」等の定型句を勝手に追加しない
-- 入力の意図を推測して内容を補完しない
-- 質問や依頼が含まれていても回答しない（そのまま整形する）`;
-
 // Default preset definitions (for "Reset to default" feature)
-// NOTE: app-settings.ts の generateDefaultPresets() と同じ内容を維持すること
+// 指示文は db/default-presets.ts と共有する（app-settings.ts の generateDefaultPresets() と同じ内容）
 const DEFAULT_PRESETS: Record<string, { name: string; type: PresetTypeId; modelId: string; instructions: string; color: PresetColorId }> = {
   "標準": {
     name: "標準",
     type: "formatting",
-    modelId: "gpt-5-nano",
-    instructions: `「{{transcription}}」を自然で読みやすい日本語に整形してください。
-
-現在のアプリ: {{appName}}
-
-【ルール】
-- 句読点（、。）を適切に配置する
-- フィラー（えー、あのー、まあ、なんか等）を除去する
-- 言い直しや繰り返しを整理する
-- 誤認識と思われる部分は文脈から推測して修正する
-- 同音異義語は、話題や前後の文脈から意味を正確に判断し、適切な漢字表記を選択する
-- 辞書に登録された専門用語・固有名詞は正確に使用する
-- 元の意味やニュアンスを維持する
-- 話し言葉を自然な書き言葉に変換する
-- 話題や内容が変わる箇所で改行を入れて段落を分ける
-- 複数の項目や要点を列挙している場合は箇条書き（・）にする
-- 1つの段落が3文以上続く場合は、意味のまとまりで改行を入れる
-- フォーカス中のアプリで適切に表示できる出力形式にする（例: Markdown対応アプリならMarkdown記法を使用、プレーンテキストのみのアプリなら装飾なしのテキストにする）
-${PROHIBITIONS}`,
+    modelId: "gpt-6-luna",
+    instructions: DEFAULT_STANDARD_INSTRUCTIONS,
     color: "green",
+  },
+  "カジュアル": {
+    name: "カジュアル",
+    type: "formatting",
+    modelId: "gpt-6-luna",
+    instructions: DEFAULT_CASUAL_INSTRUCTIONS,
+    color: "orange",
   },
   "文字起こし": {
     name: "文字起こし",
     type: "formatting",
-    modelId: "gpt-5-nano",
+    modelId: "gpt-6-luna",
     instructions: "",
     color: "blue",
   },
   "即時回答": {
     name: "即時回答",
     type: "answering",
-    modelId: "gpt-5-mini",
-    instructions: `「{{transcription}}」を質問や依頼として解釈し、回答を生成してください。
-
-【参考情報】
-クリップボード: {{clipboard}}
-フォーカス中のアプリ: {{appName}}
-
-【ルール】
-- 元の発言内容は出力に含めない
-- 回答のみを簡潔に返す
-- 参考情報がある場合は、それを踏まえて回答する
-- 質問の意図が不明確な場合は、最も可能性の高い解釈で回答する
-- 計算、要約、説明など、依頼された作業を実行する
-- 辞書に登録された専門用語・固有名詞は正確に使用する
-- フォーカス中のアプリで適切に表示できる出力形式にする（例: Markdown対応アプリならMarkdown記法を使用、プレーンテキストのみのアプリなら装飾なしのテキストにする）`,
+    modelId: "gpt-6-luna",
+    instructions: DEFAULT_ANSWERING_INSTRUCTIONS,
     color: "purple",
   },
 };
@@ -218,7 +193,7 @@ export function usePresetSettings(): UsePresetSettingsReturn {
   const [initialEditState, setInitialEditState] = useState({
     name: "",
     type: "formatting" as PresetTypeId,
-    modelId: "gpt-5-mini",
+    modelId: "gpt-6-luna",
     instructions: "",
     color: "yellow" as PresetColorId,
     formattingEnabled: true,
@@ -453,7 +428,7 @@ export function usePresetSettings(): UsePresetSettingsReturn {
       return;
     }
 
-    const modelId = editModelId as "gpt-4.1-nano" | "gpt-4o-mini" | "gpt-4.1-mini" | "gpt-4.1" | "gpt-4o";
+    const modelId = editModelId as FormatterModelId;
 
     if (isCreatingNew) {
       createPresetMutation.mutate({

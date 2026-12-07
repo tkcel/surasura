@@ -91,6 +91,7 @@ describe("SettingsService", () => {
         pushToTalk: ["Ctrl", "Space"],
         toggleRecording: ["Ctrl", "R"],
         pasteLastTranscription: ["Alt", "Cmd", "V"],
+        selectionEdit: ["Cmd", "F5"],
         cancelRecording: ["Escape"],
         selectPreset1: [],
         selectPreset2: [],
@@ -100,7 +101,9 @@ describe("SettingsService", () => {
       };
       await settingsService.setShortcuts(customShortcuts);
       const shortcuts = await settingsService.getShortcuts();
-      expect(shortcuts.pushToTalk).toEqual(["Ctrl", "Space"]);
+      expect(shortcuts.selectionEdit).toEqual(["Cmd", "F5"]);
+      // Push to Talk は廃止したので、保存されていても空で返す
+      expect(shortcuts.pushToTalk).toEqual([]);
       expect(shortcuts.toggleRecording).toEqual(["Ctrl", "R"]);
     });
 
@@ -109,6 +112,7 @@ describe("SettingsService", () => {
         pushToTalk: [],
         toggleRecording: [],
         pasteLastTranscription: [],
+        selectionEdit: [],
         cancelRecording: [],
         selectPreset1: [],
         selectPreset2: [],
@@ -387,17 +391,17 @@ describe("SettingsService", () => {
       ).rejects.toThrow("Preset name must be 20 characters or less");
     });
 
-    it("指示文が1000文字を超える場合にエラーをスローする", async () => {
+    it("指示文が2000文字を超える場合にエラーをスローする", async () => {
       await expect(
         settingsService.createFormatPreset({
           name: "Test",
           type: "formatting",
           modelId: "gpt-4o-mini",
-          instructions: "A".repeat(1001),
+          instructions: "A".repeat(2001),
           isDefault: false,
           color: "yellow",
         }),
-      ).rejects.toThrow("Instructions must be 1000 characters or less");
+      ).rejects.toThrow("Instructions must be 2000 characters or less");
     });
   });
 
@@ -490,7 +494,7 @@ describe("SettingsService", () => {
       expect(updated!.presets!.length).toBe(initialCount - 1);
     });
 
-    it("削除されたプリセットがアクティブだった場合にactivePresetIdをクリアする", async () => {
+    it("使用中のプリセットを削除すると先頭のプリセットに戻る", async () => {
       const config = await settingsService.getPresetConfig();
       const presets = config!.presets!;
       expect(presets.length).toBeGreaterThanOrEqual(2);
@@ -506,9 +510,9 @@ describe("SettingsService", () => {
       // Delete the active preset
       await settingsService.deleteFormatPreset(targetPreset.id);
 
-      // The activePresetId should be cleared
+      // Select the remaining default after removal.
       const updatedConfig = await settingsService.getPresetConfig();
-      expect(updatedConfig!.activePresetId).toBeNull();
+      expect(updatedConfig!.activePresetId).toBe(presets[0].id);
     });
   });
 
@@ -536,12 +540,12 @@ describe("SettingsService", () => {
       expect(active!.id).toBe(preset.id);
     });
 
-    it("activePresetIdがクリアされた場合にnullを返す", async () => {
+    it("指定を解除すると標準プリセットに戻る", async () => {
       // Clear activePresetId by setting it to null
       await settingsService.setActivePreset(null);
 
       const active = await settingsService.getActivePreset();
-      expect(active).toBeNull();
+      expect(active?.name).toBe("標準");
     });
 
     it("存在しないプリセットをアクティブに設定するとエラーをスローする", async () => {
@@ -565,7 +569,7 @@ describe("SettingsService", () => {
       settingsService = serviceManager.getSettingsService()!;
     });
 
-    it("フォーマッタが無効の場合にnullを返す", async () => {
+    it("旧 enabled 設定が無効でもプリセット単位で切り替えられる", async () => {
       const config = await settingsService.getPresetConfig();
       await settingsService.setPresetConfig({
         ...config!,
@@ -573,7 +577,7 @@ describe("SettingsService", () => {
       });
 
       const result = await settingsService.selectPresetByIndex(0);
-      expect(result).toBeNull();
+      expect(result?.id).toBe(config?.presets?.[0].id);
     });
 
     it("インデックスが範囲外の場合にnullを返す", async () => {
