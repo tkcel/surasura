@@ -376,7 +376,8 @@ jobs:
           # Update Casks/surasura.rb
           sed -i "s/version \"[^\"]*\"/version \"${VERSION}\"/" Casks/surasura.rb
           sed -i "s/sha256 arm:   \"[^\"]*\"/sha256 arm:   \"${ARM64_SHA256}\"/" Casks/surasura.rb
-          sed -i "s/intel: \"[^\"]*\"/intel: \"${X64_SHA256}\"/" Casks/surasura.rb
+          # 行頭が intel: の行（sha256 の続き）だけを書き換える。arch の行の intel: "x64" は変えない
+          sed -i "s/^\([[:space:]]*\)intel: \"[^\"]*\"/\1intel: \"${X64_SHA256}\"/" Casks/surasura.rb
 
           cat Casks/surasura.rb
 
