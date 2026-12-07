@@ -8,6 +8,7 @@ import { TrayManager } from "../managers/tray-manager";
 import { createIPCHandler } from "electron-trpc-experimental/main";
 import { router } from "../../trpc/router";
 import { createContext } from "../../trpc/context";
+import { setupDockIcon } from "../managers/dock-icon";
 import { cleanupAudioFiles } from "../../utils/audio-file-cleanup";
 import {
   type OnboardingService,
@@ -81,6 +82,9 @@ export class AppManager {
     }
 
     await this.setupMenu();
+
+    // Dock のアイコンを外観（ライト／ダーク）に合わせる
+    setupDockIcon();
 
     // Initialize tray
     this.trayManager.initialize(
