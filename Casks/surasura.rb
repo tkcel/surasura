@@ -1,8 +1,8 @@
 cask "surasura" do
-  version "0.9.1"
+  version "0.9.2"
 
-  sha256 arm:   "07e6e5bd52fa733efaf5055c3f87d6fbfaced5c96e5c5c0269cf39370a9d9048",
-         intel: "9730971e526318c8e97d43879cdfc7106f6f2345c927cdab7147da3b98d6d116"
+  sha256 arm:   "d7ba8670030b65c612fb03c0c04e441fc1ec04f67170bb5f68d5d528f764293f",
+         intel: "5ac638617bc39ff5e01b24abdfe17ee4a6505bf63f20a184dc9c412f0ffd323c"
 
   arch arm: "arm64", intel: "x64"
 
