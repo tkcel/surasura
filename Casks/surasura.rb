@@ -4,7 +4,7 @@ cask "surasura" do
   sha256 arm:   "07e6e5bd52fa733efaf5055c3f87d6fbfaced5c96e5c5c0269cf39370a9d9048",
          intel: "9730971e526318c8e97d43879cdfc7106f6f2345c927cdab7147da3b98d6d116"
 
-  arch arm: "arm64", intel: "9730971e526318c8e97d43879cdfc7106f6f2345c927cdab7147da3b98d6d116"
+  arch arm: "arm64", intel: "x64"
 
   url "https://github.com/tkcel/surasura/releases/download/v#{version}/surasura-#{version}-#{arch}.dmg"
   name "surasura"
