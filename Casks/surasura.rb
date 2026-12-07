@@ -1,10 +1,10 @@
 cask "surasura" do
-  version "0.5.2"
+  version "0.9.1"
 
-  sha256 arm:   "662d634b9287977e01ff1fe3b95860396c20814a70fc6f7081f58a542b58ab6c",
-         intel: "eecad35f6347ba9f1b7bff35cc6ac42a454c243dad5be35a0e552d308ce7a5f2"
+  sha256 arm:   "07e6e5bd52fa733efaf5055c3f87d6fbfaced5c96e5c5c0269cf39370a9d9048",
+         intel: "9730971e526318c8e97d43879cdfc7106f6f2345c927cdab7147da3b98d6d116"
 
-  arch arm: "arm64", intel: "eecad35f6347ba9f1b7bff35cc6ac42a454c243dad5be35a0e552d308ce7a5f2"
+  arch arm: "arm64", intel: "9730971e526318c8e97d43879cdfc7106f6f2345c927cdab7147da3b98d6d116"
 
   url "https://github.com/tkcel/surasura/releases/download/v#{version}/surasura-#{version}-#{arch}.dmg"
   name "surasura"
