@@ -83,8 +83,8 @@ export class AppManager {
 
     await this.setupMenu();
 
-    // Dock のアイコンを外観（ライト／ダーク）に合わせる
-    setupDockIcon();
+    // Dock のアイコンをテーマ設定（ライト／ダーク／システム）に合わせる
+    setupDockIcon(this.serviceManager.getService("settingsService") ?? undefined);
 
     // Initialize tray
     this.trayManager.initialize(
