@@ -44,14 +44,14 @@ export function Settings() {
         </thead>
         <tbody>
           <tr>
-            <DocsTd>Push to Talk</DocsTd>
+            <DocsTd>音声入力（1回押すと開始、もう一度押すと終了）</DocsTd>
             <DocsTd><Kbd>Fn</Kbd></DocsTd>
-            <DocsTd><Kbd>Ctrl + Win</Kbd></DocsTd>
+            <DocsTd><Kbd>Ctrl + Win + Space</Kbd></DocsTd>
           </tr>
           <tr>
-            <DocsTd>ハンズフリーモード</DocsTd>
-            <DocsTd><Kbd>Fn + Space</Kbd></DocsTd>
-            <DocsTd><Kbd>Ctrl + Win + Space</Kbd></DocsTd>
+            <DocsTd>スーパーモード</DocsTd>
+            <DocsTd><Kbd>Cmd + Fn</Kbd></DocsTd>
+            <DocsTd><Kbd>Ctrl + Win + Shift</Kbd></DocsTd>
           </tr>
           <tr>
             <DocsTd>履歴ペースト</DocsTd>

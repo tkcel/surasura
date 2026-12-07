@@ -7,13 +7,13 @@ export const metadata: Metadata = {
   metadataBase: new URL(baseUrl),
   title: "surasura - AI音声入力アプリ",
   description:
-    "surasura - キーボードを手放そう。AIが音声を認識し、用途に合わせて自動整形。プロンプトも自由にカスタマイズできる、次世代AI音声入力アプリ。お好きなAIプロバイダーに対応。基本使用料無料。",
+    "surasura は、話した言葉を AI が整えて、どのアプリにもそのまま入力する音声入力アプリ。文章を選んで話すだけで書き換えや調べものができるスーパーモードも搭載。macOS / Windows 対応、月額料金なし。",
   keywords:
-    "音声入力,AI,文字起こし,ディクテーション,Whisper,GPT,Claude,Gemini,macOS,Windows,月額無料",
+    "音声入力,AI,文字起こし,ディクテーション,GPT,OpenAI,スーパーモード,macOS,Windows,月額無料",
   openGraph: {
     title: "surasura - AI音声入力アプリ",
     description:
-      "キーボードを手放そう。あなたはsurasura話すだけ。基本使用料無料・月額課金なし。",
+      "話すだけで、整った文章に。話した言葉を AI が整えて、どのアプリにもそのまま入力します。月額料金なし。",
     type: "website",
     url: baseUrl,
     siteName: "surasura",
@@ -29,7 +29,7 @@ export const metadata: Metadata = {
     card: "summary_large_image",
     title: "surasura - AI音声入力アプリ",
     description:
-      "キーボードを手放そう。あなたはsurasura話すだけ。基本使用料無料・月額課金なし。",
+      "話すだけで、整った文章に。話した言葉を AI が整えて、どのアプリにもそのまま入力します。月額料金なし。",
     images: [`${baseUrl}/ogp.png`],
   },
 };

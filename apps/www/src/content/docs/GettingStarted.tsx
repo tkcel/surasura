@@ -142,14 +142,14 @@ export function GettingStarted() {
       <DocsH3>ショートカットキーで操作する</DocsH3>
 
       <DocsP>
-        <Kbd>Fn</Kbd>（macOS）または <Kbd>Ctrl + Win</Kbd>（Windows）を<Strong>押している間</Strong>音声入力されます。
-        キーを離すと音声入力が終了し、テキスト入力欄にカーソルがあればテキスト整形処理後にテキストが自動でペーストされます。
+        <Kbd>Fn</Kbd>（macOS）または <Kbd>Ctrl + Win + Space</Kbd>（Windows）を<Strong>1回押して離す</Strong>と音声入力が始まり、もう一度押すと終了します。
+        終了すると、テキスト入力欄にカーソルがあればテキスト整形処理後にテキストが自動でペーストされます。
         カーソルがテキスト入力欄にない場合は、結果パネルが表示されます。
       </DocsP>
 
       <DocsP>
-        <Kbd>Fn + Space</Kbd>（macOS）または <Kbd>Ctrl + Win + Space</Kbd>（Windows）で、
-        キーを1回押すと開始、もう1回押すと終了するハンズフリーモードも使えます。
+        <Kbd>Cmd + Fn</Kbd>（macOS）または <Kbd>Ctrl + Win + Shift</Kbd>（Windows）では、スーパーモードを使えます。
+        文章を選んで「短くして」「敬語にして」と話すとその場で書き換え、質問すると答えをカードで表示します。
       </DocsP>
 
       <DocsH2>クイックスタート</DocsH2>
