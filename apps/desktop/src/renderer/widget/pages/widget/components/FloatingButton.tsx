@@ -7,6 +7,7 @@ import { api } from "@/trpc/react";
 import { PresetMenu } from "../../../components/PresetMenu";
 import { PRESET_COLORS, type PresetColorId } from "@/types/formatter";
 import { useMouseEventCapture } from "../../../contexts/MouseEventContext";
+import { type StatusBarPosition, statusBarPositionStyle } from "../../../lib/status-bar-position";
 
 function getPresetColorClass(colorId: PresetColorId | undefined): string {
   const color = PRESET_COLORS.find((c) => c.id === colorId);
@@ -122,10 +123,24 @@ const WaveformVisualization: React.FC<{
   </>
 );
 
-export const FloatingButton: React.FC = () => {
+interface FloatingButtonProps {
+  /** 置く位置。null は既定（画面下の中央） */
+  position?: StatusBarPosition | null;
+  /** 常に出すか。false のときは、録音中と処理中だけ出す */
+  alwaysVisible?: boolean;
+  /** 位置の編集モード中。バーの代わりに編集用の見本を出すので、バーは隠す */
+  editingPosition?: boolean;
+}
+
+export const FloatingButton: React.FC<FloatingButtonProps> = ({
+  position = null,
+  alwaysVisible = true,
+  editingPosition = false,
+}) => {
   const [isHovered, setIsHovered] = useState(false);
   const [showPresetMenu, setShowPresetMenu] = useState(false);
   const [menuPosition, setMenuPosition] = useState({ x: 0, y: 0 });
+  const [menuPlacement, setMenuPlacement] = useState<"above" | "below">("above");
   const leaveTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
   const { enableCapture, disableCapture, forceDisable } = useMouseEventCapture();
@@ -161,8 +176,16 @@ export const FloatingButton: React.FC = () => {
     }
   }, []);
 
+  // 待機中に隠す設定のとき、または位置の編集中は、バーを出さない
+  const hidden = editingPosition || (!alwaysVisible && isIdle);
+  useEffect(() => {
+    if (!hidden) return;
+    setIsHovered(false);
+    setShowPresetMenu(false);
+  }, [hidden]);
+
   // Capture enabled when hovering or preset menu is open
-  const captureEnabled = showPresetMenu || isHovered;
+  const captureEnabled = !hidden && (showPresetMenu || isHovered);
 
   // Sync capture state
   useEffect(() => {
@@ -255,7 +278,13 @@ export const FloatingButton: React.FC = () => {
       if (!isIdle) return;
       if (!hasPresets || presets.length === 0) return;
 
-      setMenuPosition({ x: e.clientX, y: e.clientY - 10 });
+      // バーが画面の上半分にあるときは、メニューを下に開く（上に開くと画面の外へ出る）
+      const below = e.clientY < window.innerHeight / 2;
+      setMenuPlacement(below ? "below" : "above");
+      setMenuPosition({
+        x: Math.min(Math.max(e.clientX, 100), Math.max(100, window.innerWidth - 100)),
+        y: below ? e.clientY + 10 : e.clientY - 10,
+      });
       setShowPresetMenu(true);
     },
     [isIdle, hasPresets, presets.length]
@@ -435,6 +464,7 @@ export const FloatingButton: React.FC = () => {
 
   return (
     <>
+      {!hidden && (
       <div
         onMouseEnter={handleMouseEnter}
         onMouseLeave={handleMouseLeave}
@@ -444,9 +474,14 @@ export const FloatingButton: React.FC = () => {
           ${expanded ? "h-[24px]" : "h-[8px]"}
           ${isSuper ? "ring-violet-400/50 shadow-[0px_0px_14px_0px_rgba(139,92,246,0.45)]" : "bg-black/70 ring-black/60 shadow-[0px_0px_15px_0px_rgba(0,0,0,0.40)]"} rounded-[24px] backdrop-blur-md ring-[1px]
           before:content-[''] before:absolute before:inset-[1px] before:rounded-[23px] before:outline before:outline-white/15 before:pointer-events-none
-          mb-2 select-none ${isClickable ? "cursor-pointer" : "cursor-default"}
+          ${position ? "" : "mb-2"} select-none ${isClickable ? "cursor-pointer" : "cursor-default"}
         `}
-        style={{ pointerEvents: "auto", ...getWidthStyle(), ...(isSuper && { background: EDITING_BACKGROUND }) }}
+        style={{
+          pointerEvents: "auto",
+          ...getWidthStyle(),
+          ...(isSuper && { background: EDITING_BACKGROUND }),
+          ...(position && statusBarPositionStyle(position)),
+        }}
       >
         {expanded && (
           <AnimatePresence mode="wait">
@@ -454,13 +489,15 @@ export const FloatingButton: React.FC = () => {
           </AnimatePresence>
         )}
       </div>
+      )}
 
-      {showPresetMenu && presets.length > 0 && (
+      {!hidden && showPresetMenu && presets.length > 0 && (
         <PresetMenu
           presets={presets}
           activePresetId={activePreset?.id ?? null}
           onClose={handleClosePresetMenu}
           position={menuPosition}
+          placement={menuPlacement}
         />
       )}
     </>

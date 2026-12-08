@@ -315,6 +315,39 @@ describe("Settings ルーター", () => {
       const prefs = await trpcCaller.settings.getPreferences();
       expect(prefs.launchAtLogin).toBe(true);
     });
+
+    it("ステータスバーは、既定では常に表示し、位置は既定（null）", async () => {
+      const prefs = await trpcCaller.settings.getPreferences();
+
+      expect(prefs.showStatusBar).toBe(true);
+      expect(prefs.statusBarPosition).toBeNull();
+    });
+
+    it("ステータスバーの常時表示と位置を保存し、位置は既定に戻せる", async () => {
+      await trpcCaller.settings.updatePreferences({
+        showStatusBar: false,
+        statusBarPosition: { x: 0.9, y: 0.1 },
+      });
+      let prefs = await trpcCaller.settings.getPreferences();
+      expect(prefs.showStatusBar).toBe(false);
+      expect(prefs.statusBarPosition).toEqual({ x: 0.9, y: 0.1 });
+
+      // ほかの設定を変えても、位置は消えない
+      await trpcCaller.settings.updatePreferences({ soundEnabled: false });
+      prefs = await trpcCaller.settings.getPreferences();
+      expect(prefs.statusBarPosition).toEqual({ x: 0.9, y: 0.1 });
+
+      await trpcCaller.settings.updatePreferences({ statusBarPosition: null });
+      prefs = await trpcCaller.settings.getPreferences();
+      expect(prefs.statusBarPosition).toBeNull();
+      expect(prefs.showStatusBar).toBe(false);
+    });
+
+    it("画面の外を指す位置は受け付けない", async () => {
+      await expect(
+        trpcCaller.settings.updatePreferences({ statusBarPosition: { x: 1.5, y: 0.5 } }),
+      ).rejects.toThrow();
+    });
   });
 
   describe("updateUITheme", () => {

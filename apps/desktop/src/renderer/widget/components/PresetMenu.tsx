@@ -36,6 +36,8 @@ interface PresetMenuProps {
   activePresetId: string | null;
   onClose: () => void;
   position: { x: number; y: number };
+  /** position の上に開くか、下に開くか */
+  placement?: "above" | "below";
 }
 
 export const PresetMenu: React.FC<PresetMenuProps> = ({
@@ -43,6 +45,7 @@ export const PresetMenu: React.FC<PresetMenuProps> = ({
   activePresetId,
   onClose,
   position,
+  placement = "above",
 }) => {
   const utils = api.useUtils();
   const { data: shortcuts } = api.settings.getShortcuts.useQuery();
@@ -84,7 +87,7 @@ export const PresetMenu: React.FC<PresetMenuProps> = ({
         style={{
           left: position.x,
           top: position.y,
-          transform: "translate(-50%, -100%)",
+          transform: placement === "below" ? "translate(-50%, 0)" : "translate(-50%, -100%)",
           pointerEvents: "auto",
         }}
         onContextMenu={(e) => {

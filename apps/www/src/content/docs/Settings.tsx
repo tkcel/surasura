@@ -173,6 +173,32 @@ export function Settings() {
         <DocsListItem>「自動ペースト」のトグルを切り替え</DocsListItem>
       </DocsOrderedList>
 
+      <DocsH2>ステータスバー</DocsH2>
+
+      <DocsP>
+        画面に出ている小さなバー（ウィジェット）を、常に出すかどうかと、置く位置を設定できます。
+      </DocsP>
+
+      <DocsH3>常に表示する</DocsH3>
+
+      <DocsList>
+        <DocsListItem><Strong>オン</Strong>（デフォルト）: 待機中もバーを表示します。バーをクリックして録音を始められます</DocsListItem>
+        <DocsListItem><Strong>オフ</Strong>: 待機中はバーを出さず、録音中と処理中だけ表示します。ショートカットだけで使う場合に向いています</DocsListItem>
+      </DocsList>
+
+      <DocsH3>位置を変える</DocsH3>
+
+      <DocsOrderedList>
+        <DocsListItem>設定画面を開く</DocsListItem>
+        <DocsListItem>「ステータスバー」の「位置を変更」をクリック（編集モードに入ります）</DocsListItem>
+        <DocsListItem>青い枠のバーをつかんで、置きたい場所まで動かす</DocsListItem>
+        <DocsListItem>「完了」をクリックして保存（「キャンセル」で元のまま、「既定の位置に戻す」で画面下の中央に戻ります）</DocsListItem>
+      </DocsOrderedList>
+
+      <DocsP>
+        編集モード以外では、バーは動きません。位置は画面に対する割合で保存されるので、別のディスプレイでも同じあたりに表示されます。
+      </DocsP>
+
       <DocsH2>APIキー</DocsH2>
 
       <DocsP>

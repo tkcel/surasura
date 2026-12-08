@@ -103,6 +103,11 @@ const AppPreferencesSchema = z.object({
   soundEnabled: z.boolean().optional(),
   muteWhileRecording: z.boolean().optional(),
   autoPasteEnabled: z.boolean().optional(),
+  showStatusBar: z.boolean().optional(),
+  statusBarPosition: z
+    .object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1) })
+    .nullable()
+    .optional(),
 });
 
 const UIThemeSchema = z.object({

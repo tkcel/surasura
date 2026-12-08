@@ -142,6 +142,8 @@ export interface AppSettingsData {
     soundEnabled?: boolean;
     muteWhileRecording?: boolean;
     autoPasteEnabled?: boolean;
+    showStatusBar?: boolean;
+    statusBarPosition?: { x: number; y: number } | null;
   };
   telemetry?: {
     enabled?: boolean;

@@ -45,6 +45,11 @@ const SHORTCUT_KEYS: ShortcutKey[] = [
   "selectPreset5",
 ];
 
+export interface StatusBarPosition {
+  x: number;
+  y: number;
+}
+
 export interface AppPreferences {
   launchAtLogin: boolean;
   minimizeToTray: boolean;
@@ -52,6 +57,10 @@ export interface AppPreferences {
   /** 録音している間、Mac や PC のほかの音（音楽、動画、ミーティングの相手の声など）を消すか */
   muteWhileRecording: boolean;
   autoPasteEnabled: boolean;
+  /** ステータスバーを常に出すか。オフのときは、録音中と処理中だけ出す */
+  showStatusBar: boolean;
+  /** ステータスバーの位置（下端の中央。画面の幅・高さに対する割合）。null は既定（画面下の中央） */
+  statusBarPosition: StatusBarPosition | null;
 }
 
 export class SettingsService extends EventEmitter {
@@ -439,6 +448,8 @@ export class SettingsService extends EventEmitter {
       soundEnabled: preferences?.soundEnabled ?? true,
       muteWhileRecording: preferences?.muteWhileRecording ?? true,
       autoPasteEnabled: preferences?.autoPasteEnabled ?? true,
+      showStatusBar: preferences?.showStatusBar ?? true,
+      statusBarPosition: preferences?.statusBarPosition ?? null,
     };
   }
 

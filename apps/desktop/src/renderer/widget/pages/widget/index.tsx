@@ -1,10 +1,12 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { FloatingButton } from "./components/FloatingButton";
 import { useWidgetNotifications } from "../../hooks/useWidgetNotifications";
 import { usePresetNotifications } from "@/hooks/usePresetNotifications";
 import { api } from "@/trpc/react";
 import { PasteFallbackPanel } from "../../components/PasteFallbackPanel";
 import { SuperCard } from "../../components/SuperCard";
+import { StatusBarPositionEditor } from "../../components/StatusBarPositionEditor";
+import type { StatusBarPosition } from "../../lib/status-bar-position";
 
 export function WidgetPage() {
   const [pasteFallbackText, setPasteFallbackText] = useState<string | null>(
@@ -16,6 +18,19 @@ export function WidgetPage() {
   const openSource = api.recording.openSource.useMutation();
 
   const { data: activePreset } = api.settings.getActivePreset.useQuery();
+
+  // ステータスバーの出し方（常時表示・位置・位置の編集モード）。設定画面で変えると、すぐここに届く
+  const [statusBar, setStatusBar] = useState<{
+    showStatusBar: boolean;
+    position: StatusBarPosition | null;
+    editing: boolean;
+  }>({ showStatusBar: true, position: null, editing: false });
+  const editingRef = useRef(false);
+  editingRef.current = statusBar.editing;
+  api.widget.statusBarState.useSubscription(undefined, {
+    onData: setStatusBar,
+  });
+  const finishPositionEdit = api.widget.finishPositionEdit.useMutation();
 
   // Dedicated subscription for paste fallback
   api.recording.pasteFallback.useSubscription(undefined, {
@@ -38,6 +53,8 @@ export function WidgetPage() {
       if (update.state === "starting" || update.state === "recording") {
         // スーパーモードのカードは、次の録音を始めても閉じない（× か、次のスーパーモードの答えで入れ替わる）
         setPasteFallbackText(null);
+        // 位置の編集中に録音が始まったら、編集は取り消す（録音の表示と操作を優先する）
+        if (editingRef.current) finishPositionEdit.mutate({});
       }
     },
   });
@@ -64,7 +81,17 @@ export function WidgetPage() {
           onClose={() => setPasteFallbackText(null)}
         />
       )}
-      <FloatingButton />
+      <FloatingButton
+        position={statusBar.position}
+        alwaysVisible={statusBar.showStatusBar}
+        editingPosition={statusBar.editing}
+      />
+      {statusBar.editing && (
+        <StatusBarPositionEditor
+          position={statusBar.position}
+          onFinish={(position) => finishPositionEdit.mutate({ position })}
+        />
+      )}
     </div>
   );
 }

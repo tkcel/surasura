@@ -25,7 +25,7 @@ import {
 import { ThemeToggle } from "@/components/theme-toggle";
 import { api } from "@/trpc/react";
 import { toast } from "sonner";
-import { FolderOpen, CheckCircle, XCircle, ExternalLink, RefreshCw, RotateCcw, Loader2, Sparkles } from "lucide-react";
+import { FolderOpen, CheckCircle, XCircle, ExternalLink, RefreshCw, RotateCcw, Loader2, Sparkles, Move } from "lucide-react";
 
 export default function PreferencesSettingsPage() {
   const [isResetting, setIsResetting] = useState(false);
@@ -75,6 +75,28 @@ export default function PreferencesSettingsPage() {
       console.error("Failed to update preferences:", error);
       toast.error("設定の更新に失敗しました。もう一度お試しください。");
     },
+  });
+
+  // ステータスバー（常時表示・位置・位置の編集モード）。編集はウィジェット側で終わるので、状態を購読する
+  const [statusBar, setStatusBar] = useState<{
+    position: { x: number; y: number } | null;
+    editing: boolean;
+  }>({ position: null, editing: false });
+  api.widget.statusBarState.useSubscription(undefined, {
+    onData: (state) => {
+      setStatusBar({ position: state.position, editing: state.editing });
+      utils.settings.getPreferences.invalidate();
+    },
+  });
+  const startPositionEditMutation = api.widget.startPositionEdit.useMutation({
+    onSuccess: (started) => {
+      if (!started)
+        toast.error("いまは位置を変更できません。ステータスバーを表示できる状態（APIキーの設定済み・権限の許可済み・録音していない）で、もう一度お試しください。");
+    },
+    onError: () => toast.error("位置の変更を始められませんでした"),
+  });
+  const finishPositionEditMutation = api.widget.finishPositionEdit.useMutation({
+    onError: () => toast.error("位置の変更に失敗しました"),
   });
 
   // Advanced settings queries
@@ -166,6 +188,12 @@ export default function PreferencesSettingsPage() {
     });
   };
 
+  const handleShowStatusBarChange = (checked: boolean) => {
+    updatePreferencesMutation.mutate({
+      showStatusBar: checked,
+    });
+  };
+
   const handleOpenDataFolder = () => {
     if (dataPathQuery.data) {
       openFolderMutation.mutate({ path: dataPathQuery.data });
@@ -182,6 +210,7 @@ export default function PreferencesSettingsPage() {
   const soundEnabled = preferencesQuery.data?.soundEnabled ?? true;
   const muteWhileRecording = preferencesQuery.data?.muteWhileRecording ?? true;
   const autoPasteEnabled = preferencesQuery.data?.autoPasteEnabled ?? true;
+  const showStatusBar = preferencesQuery.data?.showStatusBar ?? true;
 
   // Permission status
   const microphoneGranted = permissionsQuery.data?.microphone ?? false;
@@ -385,6 +414,81 @@ export default function PreferencesSettingsPage() {
                 </p>
               </div>
               <ThemeToggle />
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* ステータスバー */}
+        <Card>
+          <CardHeader>
+            <CardTitle>ステータスバー</CardTitle>
+            <CardDescription>
+              画面に出ている小さなバー（録音の状態を示し、クリックで録音を始められます）
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="flex items-center justify-between">
+              <div className="space-y-1">
+                <Label className="text-base font-medium text-foreground">
+                  常に表示する
+                </Label>
+                <p className="text-xs text-muted-foreground">
+                  オフにすると、録音中と処理中だけ表示します。ショートカットだけで使う場合に向いています
+                </p>
+              </div>
+              <Switch
+                checked={showStatusBar}
+                onCheckedChange={handleShowStatusBarChange}
+                disabled={updatePreferencesMutation.isPending}
+              />
+            </div>
+
+            <Separator />
+
+            <div className="flex items-center justify-between gap-4">
+              <div className="space-y-1">
+                <Label className="text-base font-medium text-foreground">
+                  位置
+                </Label>
+                <p className="text-xs text-muted-foreground">
+                  {statusBar.editing
+                    ? "編集中です。画面上の青い枠のバーを動かして、「完了」を押してください"
+                    : statusBar.position
+                      ? "移動済みです。「位置を変更」を押すと、バーをつかんで動かせるようになります"
+                      : "既定の位置（画面下の中央）です。「位置を変更」を押すと、バーをつかんで動かせるようになります"}
+                </p>
+              </div>
+              <div className="flex shrink-0 gap-2">
+                {statusBar.editing ? (
+                  <Button variant="outline" size="sm" disabled>
+                    <Loader2 className="h-4 w-4 mr-1.5 animate-spin" />
+                    編集中
+                  </Button>
+                ) : (
+                  <>
+                    {statusBar.position && (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => finishPositionEditMutation.mutate({ position: null })}
+                        disabled={finishPositionEditMutation.isPending}
+                      >
+                        <RotateCcw className="h-4 w-4 mr-1.5" />
+                        既定に戻す
+                      </Button>
+                    )}
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => startPositionEditMutation.mutate()}
+                      disabled={startPositionEditMutation.isPending}
+                    >
+                      <Move className="h-4 w-4 mr-1.5" />
+                      位置を変更
+                    </Button>
+                  </>
+                )}
+              </div>
             </div>
           </CardContent>
         </Card>
