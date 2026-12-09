@@ -9,6 +9,7 @@ import path from "node:path";
 import { logger } from "../logger";
 import type { SettingsService } from "../../services/settings-service";
 import type { createIPCHandler } from "electron-trpc-experimental/main";
+import { TrayManager } from "../managers/tray-manager";
 
 declare const MAIN_WINDOW_VITE_DEV_SERVER_URL: string;
 declare const MAIN_WINDOW_VITE_NAME: string;
@@ -21,6 +22,8 @@ export class WindowManager {
   private onboardingWindow: BrowserWindow | null = null;
   private widgetDisplayId: number | null = null;
   private themeListenerSetup: boolean = false;
+  // アプリの終了中か（終了に伴ってウィンドウが閉じたときに、「動き続けています」と知らせないため）
+  private quitting = false;
 
   // On Windows, inset from all edges to allow taskbar auto-hide detection
   private readonly widgetEdgeInset = process.platform === "win32" ? 4 : 0;
@@ -61,6 +64,9 @@ export class WindowManager {
     private settingsService: SettingsService,
     private trpcHandler: ReturnType<typeof createIPCHandler>,
   ) {
+    app.once("before-quit", () => {
+      this.quitting = true;
+    });
     logger.main.info("WindowManager created with dependencies");
   }
 
@@ -192,11 +198,17 @@ export class WindowManager {
       // Window is already destroyed, just clean up reference
       this.mainWindow = null;
 
-      // On Windows, quit the app when the main window is closed
-      // This is necessary because the widget window (invisible overlay) remains open,
-      // preventing the 'window-all-closed' event from firing
-      if (process.platform === "win32") {
-        app.quit();
+      // Windows でも Mac と同じく、設定画面を × で閉じてもアプリは終了しない。
+      // ステータスバー（ウィジェット）とショートカットは動き続け、通知領域のアイコンから
+      // 設定画面を開き直したり、アプリを終了したりできる。初回だけ、そのことを知らせる。
+      // ウィジェットが無いときは、残るウィンドウが無いので、これまでどおり終了する
+      if (
+        process.platform === "win32" &&
+        !this.quitting &&
+        this.widgetWindow &&
+        !this.widgetWindow.isDestroyed()
+      ) {
+        TrayManager.getInstance().notifyStillRunning();
       }
     });
 

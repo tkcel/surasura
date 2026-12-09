@@ -9,12 +9,15 @@ const HOVER_DEBOUNCE_MS = 100;
 interface PasteFallbackPanelProps {
   text: string;
   presetName?: string;
+  /** コピーする。ウィジェットはフォーカスを持たず、ブラウザのクリップボード API が使えないので、メインプロセスに頼む */
+  onCopy: (text: string) => Promise<unknown>;
   onClose: () => void;
 }
 
 export const PasteFallbackPanel: React.FC<PasteFallbackPanelProps> = ({
   text,
   presetName,
+  onCopy,
   onClose,
 }) => {
   const [copied, setCopied] = useState(false);
@@ -99,13 +102,13 @@ export const PasteFallbackPanel: React.FC<PasteFallbackPanelProps> = ({
 
   const handleCopy = useCallback(async () => {
     try {
-      await navigator.clipboard.writeText(text);
+      await onCopy(text);
       setCopied(true);
       setTimeout(() => setCopied(false), 1500);
     } catch {
-      // Already copied to clipboard by main process
+      // コピーできなかったときは、表示を変えない
     }
-  }, [text]);
+  }, [text, onCopy]);
 
   const handleClose = useCallback(
     (e: React.MouseEvent) => {

@@ -13,6 +13,7 @@ export class TrayManager {
   private settingsService: SettingsService | null = null;
   private microphones: TrayMicrophones | null = null;
   private preferredMicrophone: string | undefined;
+  private stillRunningNotified = false;
 
   private constructor() {}
 
@@ -50,6 +51,15 @@ export class TrayManager {
 
     this.rebuildMenu();
 
+    // Windows では、アイコンの左クリックで設定画面を開く（右クリックはメニュー）。
+    // Mac はクリックでメニューが開くので、何もしない
+    if (isWindows()) {
+      this.tray.on("click", () => {
+        logger.main.info("Open console requested from tray click");
+        void this.windowManager?.createOrShowMainWindow();
+      });
+    }
+
     // マイクの選択は、設定画面で変えたときもメニューに反映する
     if (settingsService) {
       settingsService.on("recording-changed", (recording?: { preferredMicrophoneName?: string }) => {
@@ -73,6 +83,27 @@ export class TrayManager {
     this.microphones = microphones;
     logger.main.info("Tray microphones updated", { count: microphones.devices.length });
     this.rebuildMenu();
+  }
+
+  /**
+   * 設定画面を閉じてもアプリが動き続けていることを、通知領域の吹き出しで知らせる（Windows のみ）。
+   * 閉じるたびに出ると邪魔なので、起動してから1回だけ
+   */
+  notifyStillRunning(): void {
+    if (!isWindows() || this.stillRunningNotified) return;
+    if (!this.tray || this.tray.isDestroyed()) return;
+    this.stillRunningNotified = true;
+    const name = "surasura";
+    try {
+      this.tray.displayBalloon({
+        title: `${name} は動いています`,
+        content:
+          "設定画面を閉じても、音声入力はそのまま使えます。通知領域のアイコンから、設定画面を開いたり、アプリを終了したりできます。",
+        iconType: "info",
+      });
+    } catch (error) {
+      logger.main.warn("Failed to show tray balloon", error);
+    }
   }
 
   private async selectMicrophone(deviceName: string | null): Promise<void> {

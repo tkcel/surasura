@@ -78,6 +78,7 @@ export function WidgetPage() {
         <PasteFallbackPanel
           text={pasteFallbackText}
           presetName={activePreset?.name}
+          onCopy={(text) => copyText.mutateAsync({ text })}
           onClose={() => setPasteFallbackText(null)}
         />
       )}

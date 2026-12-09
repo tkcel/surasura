@@ -15,6 +15,7 @@ import {
   type SuperModeRequest,
 } from "../../services/selection-edit";
 import { isRemoteDesktopApp } from "../../services/remote-apps";
+import { getPasteTarget } from "../../services/paste-target";
 import { ipcMain, app, clipboard, shell, systemPreferences } from "electron";
 import { EventEmitter } from "node:events";
 import { Mutex } from "async-mutex";
@@ -860,30 +861,8 @@ export class RecordingManager extends EventEmitter {
             textMarkerSucceeded: metrics?.textMarkerSucceeded,
           });
 
-          // Check role directly - isEditable can be true for non-input elements
-          // due to AXValue attribute presence check in native helper
-          const editableRoles = new Set([
-            "AXTextField",
-            "AXTextArea",
-            "AXComboBox",
-          ]);
-          const editableSubroles = new Set([
-            "AXSecureTextField",
-            "AXSearchField",
-          ]);
-          const isNativeTextInput =
-            (focusedElement?.role &&
-              editableRoles.has(focusedElement.role)) ||
-            (focusedElement?.subrole &&
-              editableSubroles.has(focusedElement.subrole));
-
-          // For AXWebArea (Electron/browser apps), isEditable is unreliable
-          // (entire web view can report editable even for non-input content).
-          // Use textMarkerSucceeded as a reliable indicator that the user is
-          // actually in a text editing area within the web content.
-          const isWebEditable =
-            focusedElement?.role === "AXWebArea" &&
-            metrics?.textMarkerSucceeded === true;
+          // 入力欄かどうか。Mac と Windows で部品の種類の名前が違うので、それぞれの名前で判定する
+          const { isNativeTextInput, isWebEditable, isSecure } = getPasteTarget(freshContext?.context);
 
           // 遠隔操作アプリ・仮想マシンでは、相手側の入力欄がこちらからは見えない。
           // 入力欄かどうかの確認を飛ばして貼り付ける（選択文の編集は対象外）
@@ -891,7 +870,7 @@ export class RecordingManager extends EventEmitter {
 
           if (this.editTarget) {
             shouldPaste = matchesEditTarget(this.editTarget, freshContext);
-          } else shouldPaste = !!(isNativeTextInput || isWebEditable || remoteTarget) && focusedElement?.subrole !== "AXSecureTextField"; // パスワード欄には貼り付けない
+          } else shouldPaste = !!(isNativeTextInput || isWebEditable || remoteTarget) && !isSecure; // パスワード欄には貼り付けない
 
           logger.audio.info("Paste decision", {
             isNativeTextInput,

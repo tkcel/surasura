@@ -339,8 +339,9 @@ export class AppManager {
       }
       mainWindow.focus();
       mainWindow.show();
-    } else if (widgetWindow && !widgetWindow.isDestroyed()) {
+    } else if (process.platform !== "win32" && widgetWindow && !widgetWindow.isDestroyed()) {
       // If no main window, focus the widget window
+      // （Windows では設定画面を閉じてもアプリが動き続けるので、もう一度起動されたら設定画面を開く）
       widgetWindow.focus();
       widgetWindow.show();
     } else {
